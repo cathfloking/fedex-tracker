@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f3f8f8">
+  <title>FedEx Tracker | Prescription Shipments</title>
+</head>
+<body>
+  <header class="top"><div class="shell top-inner">
+    <div class="brand"><span class="brand-icon" data-icon="package-check"></span><div><strong>FedEx Tracker</strong><small>Prescription Shipments</small></div></div>
+    <span id="connection" class="connection">Checking connection…</span>
+  </div></header>
+  <main class="shell">
+    <section class="intro">
+      <span class="eyebrow"><span data-icon="truck"></span> PHARMACY OPERATIONS</span>
+      <h1>Shipment tracking</h1>
+      <p>Track prescription shipments from FedEx acceptance to delivery.</p>
+    </section>
+    <section class="card import" aria-labelledby="import-heading">
+      <div class="section-head"><span class="tile" data-icon="file-spreadsheet"></span><div><h2 id="import-heading">Import spreadsheet</h2><p>Upload a spreadsheet with prescription and FedEx tracking numbers.</p></div></div>
+      <div class="drop" id="drop">
+        <span class="upload-icon" data-icon="cloud-upload"></span>
+        <strong>Drag and drop your spreadsheet</strong>
+        <small>Excel (.xlsx) or CSV · up to 5 MB</small>
+        <button id="choose" class="primary"><span data-icon="upload"></span> Choose file</button>
+        <input id="file" type="file" accept=".xlsx,.csv" hidden>
+      </div>
+      <div class="import-footer"><span data-icon="info"></span><span>Use one row per prescription and tracking number.</span><button class="text-btn" id="sample">Load sample data</button></div>
+      <form id="mapping" hidden>
+        <h3 id="filename"></h3>
+        <label>Worksheet <select id="sheet"></select></label>
+        <label>Header row <input type="number" id="header-row" min="1" max="100" value="1" required></label>
+        <label>Prescription number <select id="rx-column" required></select></label>
+        <label>Tracking number <select id="tracking-column" required></select></label>
+        <button class="primary" id="lookup">Check shipments</button>
+      </form>
+      <p id="message" class="message" role="status" hidden></p>
+    </section>
+    <section aria-labelledby="results-heading" class="results">
+      <div class="result-head"><div><h2 id="results-heading">Shipment results</h2><p id="result-description">Sample shipment data</p></div><button id="export" class="secondary"><span data-icon="download"></span> Export CSV</button></div>
+      <div class="metrics" id="metrics"></div>
+      <div class="card data-card">
+        <div class="filters"><label class="search"><span data-icon="search"></span><input type="search" id="search" aria-label="Search shipments" placeholder="Search prescription or tracking number"></label>
+        <label><select id="filter" aria-label="Filter by status"><option value="">All statuses</option><option>Delivered</option><option>In transit</option><option>Review</option></select></label></div>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Prescription #</th><th scope="col">Tracking number</th><th scope="col">Status</th><th scope="col">Received by FedEx</th><th scope="col">Delivered</th><th scope="col"><span class="sr-only">Details</span></th></tr></thead><tbody id="rows"></tbody></table></div>
+        <div class="table-footer" id="count"></div>
+      </div>
+    </section>
+    <footer>FedEx tracking events · Timestamps shown in the carrier’s local time when available.</footer>
+  </main>
+  <dialog id="details"><div class="dialog-head"><div><h2>Tracking details</h2><p id="detail-id"></p></div><form method="dialog"><button class="secondary" aria-label="Close details"><span data-icon="x"></span></button></form></div><div id="detail-body"></div></dialog>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

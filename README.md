@@ -1,2 +1,27 @@
-# fedex-tracker
-Tracks and analyzes fedex tracking numbers
+# FedEx Tracker
+
+A batch tracking dashboard for prescription shipments, inspired by OncoScan. Import an Excel workbook (.xlsx) or CSV, select the worksheet and columns, and check shipment milestones and detailed scans.
+
+## Run locally
+
+Requires Node.js 22 or newer.
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open http://localhost:3000. The dashboard starts with synthetic sample results.
+
+## Connect FedEx
+
+Register a FedEx Developer Portal project that has access to the [Track API](https://developer.fedex.com/api/en-us/catalog/track/v1/docs.html). Copy `.env.example` to `.env` and set `FEDEX_CLIENT_ID`, `FEDEX_CLIENT_SECRET`, and a strong, unique `APP_PASSWORD`. Sign in with username `tracker` and that password. Set `FEDEX_SANDBOX=true` for FedEx sandbox credentials and test numbers. Restart the server after changing configuration.
+
+The server authenticates with OAuth and requests detailed scans in batches of up to 30 unique tracking numbers. The upload stays in browser memory and only tracking numbers are sent to the app server and FedEx. The server does not persist shipment data. For operational use, run the service behind HTTPS with organization-approved access controls and handle downloaded reports under your organization's data policy.
+
+## Spreadsheet and results
+
+Use one row per prescription and tracking number, with up to 1,000 shipment rows in a file up to 5 MB. Store identifier columns as text in Excel to protect leading zeros and long numbers. Column names such as `Prescription Number` and `FedEx Tracking Number` are auto-detected and can be changed after upload. Repeated tracking numbers are looked up once and mapped back to every matching prescription row.
+
+**Received by FedEx** uses the earliest dated pickup or drop-off scan when available, with actual pickup as a fallback. **Actual ship date and time** appears in the details when FedEx supplies it. **Delivered** uses FedEx's actual delivery timestamp or a delivery scan. These fields exclude label creation and estimates. Delivery means carrier-reported delivery and does not establish who received the package. Times keep any offset supplied by FedEx. Open a row to view its detailed scan history, or export the shipment results and scans to CSV.

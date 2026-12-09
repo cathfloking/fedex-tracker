@@ -1,0 +1,21 @@
+{
+  "name": "fedex-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "vite build",
+    "start": "node --env-file-if-exists=.env server.js"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "express": "^5.2.1",
+    "papaparse": "^5.5.3"
+  },
+  "devDependencies": {
+    "vite": "^7.3.0"
+  }
+}

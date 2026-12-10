@@ -24,6 +24,27 @@
     if (preference === 'auto') apply();
   });
   document.addEventListener('DOMContentLoaded', () => {
+    const toggle = document.getElementById('settings-toggle');
+    const settings = document.getElementById('settings');
+
+    function setSettingsOpen(open) {
+      settings.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+    }
+
+    toggle.addEventListener('click', () => setSettingsOpen(settings.hidden));
+    document.addEventListener('click', event => {
+      if (!settings.hidden && !toggle.contains(event.target) && !settings.contains(event.target)) {
+        setSettingsOpen(false);
+      }
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !settings.hidden) {
+        setSettingsOpen(false);
+        toggle.focus();
+      }
+    });
+
     for (const button of document.querySelectorAll('[data-theme-choice]')) {
       button.addEventListener('click', () => {
         preference = button.dataset.themeChoice;

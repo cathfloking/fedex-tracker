@@ -9,7 +9,7 @@ button:disabled{opacity:.55;cursor:default}
 .shell{max-width:1160px;width:calc(100% - 64px);margin:auto}
 .top{background:#ffffffde;border-bottom:1px solid var(--line)}
 .top-inner,.brand,.section-head,.result-head,.import-footer,.filters,.dialog-head{display:flex;align-items:center}
-.top-inner{justify-content:space-between;min-height:72px;gap:12px}
+.top-inner{position:relative;justify-content:space-between;min-height:72px;gap:12px}
 .brand{gap:12px;line-height:1.25}
 .brand strong{font-size:17px}
 small,.brand small{display:block;color:var(--muted)}
@@ -151,11 +151,21 @@ dialog::backdrop{background:#12293480}
 .extension-download a{color:var(--teal);font-weight:650}
 
 .top-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
-.theme-options{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--theme-track,#eef5f6)}
-.theme-options button{border:0;border-radius:8px;padding:5px 9px;background:transparent;color:var(--muted);font-size:12px;font-weight:650}
-.theme-options button:hover{color:var(--teal)}
-.theme-options button[aria-pressed=true]{color:var(--teal);background:var(--theme-selection,#fff);box-shadow:0 1px 3px #0002}
-:root[data-theme=dark]{color-scheme:dark;color:#e7f2f4;background:#101d24;--teal:#79dace;--muted:#aec4cc;--line:#344b55;--shadow:0 7px 24px #0004;--panel:#1a2c35;--surface:#14262f;--theme-track:#152830;--theme-selection:#304a54}
+.settings-toggle{display:grid;place-items:center;flex:none;width:48px;height:48px;padding:0;border-radius:16px;border:1px solid var(--line);background:var(--panel,#fff);color:inherit;box-shadow:var(--shadow)}
+.settings-toggle svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.settings-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
+.settings-popover{position:absolute;right:0;top:calc(100% + 4px);z-index:30;width:min(320px,100%);padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--panel,#fff);box-shadow:var(--shadow)}
+.settings-popover h2{font-size:1.05rem}
+.settings-popover p{color:var(--muted)}
+.theme-options{display:flex;gap:6px;padding:5px;margin-top:.5rem;border-radius:16px;background:var(--theme-track,#eef5f6)}
+.theme-options button{flex:1;padding:.65rem .5rem;border:0;border-radius:12px;background:transparent;color:inherit;font-weight:600}
+.theme-options button[aria-pressed=true]{color:var(--teal)}
+@media(prefers-reduced-motion:no-preference){
+  .settings-toggle svg{transition:transform .32s cubic-bezier(.4,.1,.2,1)}
+  .settings-popover:not([hidden]){animation:settings-pop .22s cubic-bezier(.4,.1,.2,1) both;transform-origin:top right}
+  @keyframes settings-pop{from{opacity:0;transform:scale(.96) translateY(-4px)}to{opacity:1;transform:none}}
+}
+:root[data-theme=dark]{color-scheme:dark;color:#e7f2f4;background:#101d24;--teal:#79dace;--muted:#aec4cc;--line:#344b55;--shadow:0 7px 24px #0004;--panel:#1a2c35;--surface:#14262f;--theme-track:#152830}
 [data-theme=dark] body{background:radial-gradient(ellipse 880px 480px at 25% 0,#15393d,transparent),#101d24}
 [data-theme=dark] .top,[data-theme=dark] .card,[data-theme=dark] .metric,[data-theme=dark] dialog{background:var(--panel)}
 [data-theme=dark] :is(input,select,textarea,.milestones div){background:var(--surface)}

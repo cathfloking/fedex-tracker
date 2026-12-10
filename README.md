@@ -52,3 +52,5 @@ Transit days run from FedEx's actual ship date, or the first acceptance scan whe
 The table and CSV show both counts. The shipment details and CSV show the start date source. Counts are blank until both dates are available and chronological.
 
 FedEx may show an older tracking ID summary with a ship date and delivery timestamp in place of Travel History. The tracker imports the dates shown by FedEx and uses them for transit calculations. It leaves the acceptance scan blank when the summary does not provide one. The extension closes the FedEx tab it opened after a successful capture and leaves it open if capture fails.
+
+When FedEx explicitly reports that it cannot find a tracking number, the tracker marks all matching rows **Tracking number not found** under **Needs review**, then continues the batch. Shipment dates remain blank and the CSV includes a note to check the number with the shipper.

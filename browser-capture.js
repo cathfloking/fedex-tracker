@@ -11,11 +11,11 @@ export function captureTravelHistory(number) {
     runtime.sendMessage(extensionId, {action: 'capture-background', number}, response => {
       clearTimeout(timeout);
       if (runtime.lastError) {
-        reject(new Error('Update to FedEx Tracker Browser Capture v0.2.0 or later, confirm it is enabled, then reload the tracker.'));
-      } else if (response?.error || !response?.text) {
-        reject(new Error(response?.error || 'Update to FedEx Tracker Browser Capture v0.2.0 or later.'));
+        reject(new Error('Update to FedEx Tracker Browser Capture v0.2.3 or later, confirm it is enabled, then reload the tracker.'));
+      } else if (response?.error || (!response?.text && response?.notFound !== true)) {
+        reject(new Error(response?.error || 'Update to FedEx Tracker Browser Capture v0.2.3 or later.'));
       } else {
-        resolve(response.text);
+        resolve(response);
       }
     });
   });

@@ -240,7 +240,7 @@ function uniqueNumbers(shipments) {
 }
 
 function hasCapture(row) {
-  return Boolean(row?.archive || row?.events?.length);
+  return Boolean(row?.archive || row?.notFound || row?.events?.length);
 }
 
 function pendingNumbers() {
@@ -254,13 +254,25 @@ function captureStatus(text, error = false) {
   status.classList.toggle('error', error);
 }
 
-function applyScans(number, text) {
-  const result = parseArchivedTracking(text, number) || parseTravelHistory(text);
+function applyCapture(number, {text, notFound}) {
+  const result = notFound ? {
+    notFound: true,
+    status: 'Tracking number not found',
+    group: 'Review',
+    events: [],
+    shipped: undefined,
+    received: undefined,
+    delivered: undefined,
+    receivedSource: undefined,
+    deliveredSource: undefined,
+    service: undefined,
+    note: 'FedEx could not find this tracking number. Check the number with the shipper.',
+  } : parseArchivedTracking(text, number) || parseTravelHistory(text);
   if (!result) throw new Error('No dated scans or matching older shipment summary recognized.');
   for (const shipment of rows) {
     if (shipment.number !== number) continue;
-    Object.assign(shipment, {archive: false}, result);
-    if (!shipment.rx) Object.assign(shipment, {status: 'Missing prescription number', group: 'Review'});
+    Object.assign(shipment, {archive: false, notFound: false}, result);
+    if (!shipment.rx && !result.notFound) Object.assign(shipment, {status: 'Missing prescription number', group: 'Review'});
   }
   render();
   return result;
@@ -275,14 +287,18 @@ async function captureBatch() {
   $('stop-batch').hidden = false;
   $('stop-batch').disabled = false;
   let completed = 0;
+  let notFound = 0;
   try {
     for (const number of numbers) {
       if (stopBatch) break;
       captureStatus(`Capturing tracking number ${completed + 1} of ${numbers.length} in the background…`);
-      applyScans(number, await captureTravelHistory(number));
+      const result = applyCapture(number, await captureTravelHistory(number));
+      if (result.notFound) notFound++;
       completed++;
     }
-    const summary = `${completed} of ${numbers.length} tracking numbers captured. Results are ready to export.`;
+    const summary = notFound
+      ? `${completed} of ${numbers.length} tracking numbers checked. ${notFound} not found and marked for review. Results are ready to export.`
+      : `${completed} of ${numbers.length} tracking numbers captured. Results are ready to export.`;
     captureStatus((stopBatch && completed < numbers.length ? 'Batch stopped. ' : '') + summary);
   } catch (error) {
     captureStatus(`Batch paused at ${numbers[completed]} after capturing ${completed} of ${numbers.length}. ${error.message}`, true);
@@ -347,17 +363,19 @@ function showDetails(row, open = true) {
     const captureButton = $('capture-history');
     captureButton.disabled = busy || hasCapture(row);
     $('manual-import').disabled = busy;
-    const importText = text => {
-      const result = applyScans(row.number, text);
+    const importResult = captureResult => {
+      const result = applyCapture(row.number, captureResult);
       const count = result.events.length;
-      const confirmation = result.archive
+      const confirmation = result.notFound
+        ? `FedEx could not find ${row.number}. The matching rows are marked for review.`
+        : result.archive
         ? `Added the older FedEx shipment summary to Shipment results for ${row.number}.`
         : `Added ${count} ${count === 1 ? 'scan' : 'scans'} to Shipment results for ${row.number}.`;
       captureStatus(confirmation + ' Export CSV to keep a copy.');
       if ($('details').open && captureButton.onclick === capture) {
         showDetails(row, false);
         notice.textContent = confirmation + ' Click Done to return.';
-        notice.className = 'capture-confirmation';
+        notice.className = result.notFound ? 'capture-error' : 'capture-confirmation';
       }
     };
     const showError = error => {
@@ -371,7 +389,7 @@ function showDetails(row, open = true) {
       event.preventDefault();
       if (busy) return;
       try {
-        importText($('manual-text').value);
+        importResult({text: $('manual-text').value});
       } catch (error) {
         showError(error);
       }
@@ -383,7 +401,7 @@ function showDetails(row, open = true) {
       notice.textContent = 'Capturing FedEx tracking details in the background…';
       captureStatus(notice.textContent);
       try {
-        importText(await captureTravelHistory(row.number));
+        importResult(await captureTravelHistory(row.number));
       } catch (error) {
         showError(error);
       } finally {

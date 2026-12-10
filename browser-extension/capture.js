@@ -17,7 +17,7 @@ chrome.runtime.onMessageExternal.addListener((request, sender, reply) => {
   }
   capturing = true;
   capture(request.number).then(
-    text => { capturing = false; reply({text}); },
+    result => { capturing = false; reply(result); },
     error => { capturing = false; reply({error: error.message}); },
   );
   return true;
@@ -36,9 +36,9 @@ async function capture(number) {
     }).catch(() => []);
     const result = executions[0]?.result;
     if (result?.clicked) clickedAt = Date.now();
-    if (result?.text) {
+    if (result?.text || result?.notFound) {
       await chrome.tabs.remove(tab.id).catch(() => {});
-      return result.text;
+      return result;
     }
     if (result?.stage) stage = result.stage;
   }
@@ -60,6 +60,11 @@ function readTravelHistory(number, canExpand) {
   const visibleText = document.body?.innerText || '';
   if (!identifiers.length && !new RegExp('(?:^|[^0-9])' + number + '(?:$|[^0-9])').test(visibleText)) {
     return {stage: 'The requested tracking number could not be verified on the FedEx page.'};
+  }
+
+  const message = visibleText.replace(/\s+/g, ' ');
+  if (/\bwe (?:can['’]t|cannot|could not|couldn['’]t) find (?:that|this|the|your) tracking number\b/i.test(message)) {
+    return {notFound: true};
   }
 
   if (/\bolder tracking ID\b/i.test(visibleText)) {

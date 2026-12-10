@@ -55,7 +55,7 @@ npm run build
 npm start
 ```
 
-Open http://localhost:3000. The dashboard starts with synthetic sample results. For local automated capture, load the repository's `browser-extension` folder in Chrome or Edge. New dashboard origins must be added to both `externally_connectable.matches` in `browser-extension/manifest.json` and `dashboardOrigins` in `browser-extension/capture.js`.
+Open http://localhost:3000. The dashboard starts at spreadsheet import. Choose **Light**, **Dark**, or **Auto** in the header. Auto follows your device, and the tracker remembers your choice. For local automated capture, load the repository's `browser-extension` folder in Chrome or Edge. New dashboard origins must be added to both `externally_connectable.matches` in `browser-extension/manifest.json` and `dashboardOrigins` in `browser-extension/capture.js`.
 
 Build the hosted static site with `npm run build:site` (requires `zip`). It produces the site and extension ZIP in `dist/`. The ChatGPT Sites project configuration is in `.openai/hosting.json`.
 

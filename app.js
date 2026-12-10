@@ -20,14 +20,8 @@ let rows = [];
 let busy = false;
 let stopBatch = false;
 let detailRow;
-let view = 'sample';
+let view;
 let config = {};
-const sampleRows = [
-  ['RX-10482', '100000000001', 'Delivered', '2026-12-07T15:38:00-05:00', '2026-12-08T10:42:00-05:00'],
-  ['RX-10483', '100000000002', 'Delivered', '2026-12-07T15:41:00-05:00', '2026-12-08T12:18:00-05:00'],
-  ['RX-10484', '100000000003', 'In transit', '2026-12-08T16:12:00-05:00'],
-  ['RX-10485', '100000000004', 'Review'],
-];
 if (import.meta.env.MODE === 'production-site') {
   $('connection').textContent = 'Browser capture';
   $('extension-download').hidden = false;
@@ -64,39 +58,11 @@ function message(text, error = false) {
 
 function setBusy(value) {
   busy = value;
-  for (const id of ['choose', 'sample', 'lookup', 'live-lookup', 'sheet', 'header-row', 'rx-column', 'tracking-column', 'export']) $(id).disabled = value;
+  for (const id of ['choose', 'lookup', 'live-lookup', 'sheet', 'header-row', 'rx-column', 'tracking-column', 'export']) $(id).disabled = value;
   if (!value) $('export').disabled = !rows.length;
   $('capture-batch').disabled = value || !pendingNumbers().length;
   $('capture-history').disabled = value || hasCapture(detailRow);
   $('manual-import').disabled = value;
-}
-
-function showSample() {
-  view = 'sample';
-  captureStatus('');
-  rows = sampleRows.map(([rx, number, group, received, delivered]) => ({
-    rx, number, group, status: group === 'Review' ? 'Label created' : group, received, delivered,
-    events: [
-      delivered && {time: delivered, description: 'Delivered', location: 'Raleigh, NC'},
-      received && {time: received, description: 'Picked up', location: 'Durham, NC'},
-      {time: '2026-12-07T12:20:00-05:00', description: 'Shipment information sent to FedEx'},
-    ].filter(Boolean),
-  }));
-  $('mapping').hidden = true;
-  $('search').value = '';
-  $('filter').value = '';
-  message('');
-  render();
-}
-
-function xlsxText(cell) {
-  const value = cell.value;
-  if (typeof value === 'number') {
-    if (!Number.isSafeInteger(value) || String(value).length > 15) return '[Save long identifiers as text in Excel]';
-    if (/^0+$/.test(cell.numFmt || '')) return String(value).padStart(cell.numFmt.length, '0');
-  }
-  if (value && typeof value === 'object' && 'formula' in value) return '';
-  return cell.text.trim();
 }
 
 async function readFile(file) {
@@ -335,7 +301,7 @@ async function captureBatch() {
 
 function showDetails(row, open = true) {
   detailRow = row;
-  $('detail-id').textContent = [row.rx, row.number, view === 'sample' && 'Sample data'].filter(Boolean).join(' · ');
+  $('detail-id').textContent = [row.rx, row.number].filter(Boolean).join(' · ');
   const body = $('detail-body');
   body.replaceChildren(element('p', [row.status, row.service].filter(Boolean).join(' · ')));
   if (row.note) body.append(element('p', row.note));
@@ -486,11 +452,14 @@ function renderRows(updatedNumber) {
 }
 
 function render(updatedNumber) {
+  $('results').hidden = !view;
+  $('export').disabled = busy || !rows.length;
   $('capture-batch').hidden = view !== 'manual';
   $('capture-batch').disabled = busy || !pendingNumbers().length;
+  if (!view) return;
   $('result-description').textContent = {
-    sample: 'Sample shipment data', manual: 'Tracking from pasted FedEx travel history', sandbox: 'FedEx sandbox results', live: 'Live FedEx tracking results',
-  }[view];
+    manual: 'FedEx tracking results', sandbox: 'FedEx sandbox results', live: 'Live FedEx tracking results',
+  }[view] || '';
   const metrics = [
     ['Total shipments', 'package', rows.length],
     ['Delivered', 'package-check', rows.filter(row => row.group === 'Delivered').length],
@@ -530,7 +499,6 @@ function exportCsv() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-$('sample').addEventListener('click', showSample);
 $('choose').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', event => readFile(event.target.files[0]));
 for (const name of ['dragover', 'dragleave', 'drop']) {
@@ -552,4 +520,4 @@ $('header-row').addEventListener('input', mapColumns);
 $('search').addEventListener('input', renderRows);
 $('filter').addEventListener('change', renderRows);
 $('export').addEventListener('click', exportCsv);
-showSample();
+render();

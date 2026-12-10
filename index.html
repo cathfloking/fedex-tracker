@@ -28,12 +28,19 @@
   <header class="top"><div class="shell top-inner">
     <div class="brand"><span class="brand-icon" data-icon="package-check"></span><div><strong>FedEx Tracker</strong><small>Prescription Shipments</small></div></div>
     <div class="top-actions">
-      <div class="theme-options" role="group" aria-label="Color theme">
-        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
-        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
-        <button type="button" data-theme-choice="auto" aria-pressed="true">Auto</button>
-      </div>
       <span id="connection" class="connection">Checking connection…</span>
+      <button id="settings-toggle" class="settings-toggle" type="button" aria-label="Settings" aria-expanded="false" aria-controls="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <section id="settings" class="settings-popover" aria-labelledby="settings-title" hidden>
+        <h2 id="settings-title">Settings</h2>
+        <p>Appearance</p>
+        <div class="theme-options" role="group" aria-label="Color theme">
+          <button type="button" data-theme-choice="light" aria-pressed="false"><span aria-hidden="true">☀️</span> Light</button>
+          <button type="button" data-theme-choice="dark" aria-pressed="false"><span aria-hidden="true">🌙</span> Dark</button>
+          <button type="button" data-theme-choice="auto" aria-pressed="true"><span aria-hidden="true">📺</span> Auto</button>
+        </div>
+      </section>
     </div>
   </div></header>
   <main class="shell">

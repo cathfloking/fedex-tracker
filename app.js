@@ -28,11 +28,16 @@ const sampleRows = [
   ['RX-10484', '100000000003', 'In transit', '2026-12-08T16:12:00-05:00'],
   ['RX-10485', '100000000004', 'Review'],
 ];
-fetch('/api/config').then(response => response.json()).then(data => {
-  config = data;
-  $('connection').textContent = data.sandbox ? 'FedEx sandbox' : data.live ? 'Live FedEx lookup' : 'Manual tracking available';
-  $('live-lookup').hidden = !data.live;
-}).catch(() => { $('connection').textContent = 'Connection unavailable'; });
+if (import.meta.env.MODE === 'production-site') {
+  $('connection').textContent = 'Browser capture';
+  $('extension-download').hidden = false;
+} else {
+  fetch('/api/config').then(response => response.json()).then(data => {
+    config = data;
+    $('connection').textContent = data.sandbox ? 'FedEx sandbox' : data.live ? 'Live FedEx lookup' : 'Manual tracking available';
+    $('live-lookup').hidden = !data.live;
+  }).catch(() => { $('connection').textContent = 'Connection unavailable'; });
+}
 
 function element(tag, content, className) {
   const node = document.createElement(tag);

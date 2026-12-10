@@ -58,3 +58,9 @@ When FedEx explicitly reports that it cannot find a tracking number, the tracker
 A tracking cell can contain multiple numbers separated by commas, semicolons, pipes, or line breaks. Whitespace-separated lists also work when each item is a full tracking number. The tracker expands a split fill into adjacent shipment rows with the same prescription number and checks each distinct tracking number once. The CSV includes one row per shipment.
 
 **Shipping service** appears in the table, tracking details, and CSV when FedEx supplies it. Browser Capture reads the **Service** field from **Services**, including when that section appears under **Shipment Facts**, and imports the available scan history even if the service field is absent.
+
+## Production hosting
+
+Build the browser-based production site with `npm ci` and `npm run build:site` (requires the `zip` command). The output in `dist/` includes the public site and a browser extension ZIP. The production site processes the spreadsheet and generates reports in the browser. The extension sends tracking numbers to FedEx and returns the visible shipment details to the tracker. The hosted version uses browser capture and paste workflows. The separate Node.js setup above supports the optional FedEx API integration.
+
+Install the production extension by unzipping its download, turning on **Developer mode** in `chrome://extensions` or `edge://extensions`, and selecting the extracted folder with **Load unpacked**. The extension allows the exact origins listed in both its manifest and capture script.

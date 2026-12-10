@@ -8,7 +8,8 @@
   },
   "scripts": {
     "build": "vite build",
-    "start": "node --env-file-if-exists=.env server.js"
+    "start": "node --env-file-if-exists=.env server.js",
+    "build:site": "vite build --mode production-site && cd browser-extension && zip -qr ../dist/rx-tracker-extension.zip manifest.json capture.js icons"
   },
   "dependencies": {
     "exceljs": "^4.4.0",

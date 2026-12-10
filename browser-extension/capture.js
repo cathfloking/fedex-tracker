@@ -1,4 +1,5 @@
 const dashboardOrigins = new Set([
+  'https://rx-shipment-tracker.adaptablewalrus6.chatgpt.site',
   'http://localhost:3000',
   'http://127.0.0.1:3000',
   'https://a237956e1c3c819189ce00956bb75512--3000--preview.chatgpt.site',

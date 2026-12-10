@@ -148,3 +148,6 @@ dialog::backdrop{background:#12293480}
     to { opacity: 1; transform: none; }
   }
 }
+
+.extension-download{margin-top:8px;font-size:13px}
+.extension-download a{color:var(--teal);font-weight:650}

@@ -56,3 +56,5 @@ FedEx may show an older tracking ID summary with a ship date and delivery timest
 When FedEx explicitly reports that it cannot find a tracking number, the tracker marks all matching rows **Tracking number not found** under **Needs review**, then continues the batch. Shipment dates remain blank and the CSV includes a note to check the number with the shipper.
 
 A tracking cell can contain multiple numbers separated by commas, semicolons, pipes, or line breaks. Whitespace-separated lists also work when each item is a full tracking number. The tracker expands a split fill into adjacent shipment rows with the same prescription number and checks each distinct tracking number once. The CSV includes one row per shipment.
+
+**Shipping service** appears in the table, tracking details, and CSV when FedEx supplies it. Browser Capture reads the **Service** field from **Services**, including when that section appears under **Shipment Facts**, and imports the available scan history even if the service field is absent.

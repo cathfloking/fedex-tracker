@@ -273,7 +273,7 @@ function captureStatus(text, error = false) {
   updateNotice($('capture-status'), text, error);
 }
 
-function applyCapture(number, {text, notFound}) {
+function applyCapture(number, {text, notFound, service}) {
   const result = notFound ? {
     notFound: true,
     status: 'Tracking number not found',
@@ -291,6 +291,7 @@ function applyCapture(number, {text, notFound}) {
   for (const shipment of rows) {
     if (shipment.number !== number) continue;
     Object.assign(shipment, {archive: false, notFound: false}, result);
+    if (service) shipment.service = service;
     if (!shipment.rx && !result.notFound) Object.assign(shipment, {status: 'Missing prescription number', group: 'Review'});
   }
   render(number);
@@ -450,6 +451,7 @@ function renderRows(updatedNumber) {
       timestamp(row.delivered),
       String(duration?.calendar ?? '—'),
       String(duration?.business ?? '—'),
+      row.service || '—',
     ]) {
       const td = element('td');
       td.append(content);
@@ -468,7 +470,7 @@ function renderRows(updatedNumber) {
   if (!visible.length) {
     const tr = element('tr');
     const td = element('td', 'No shipments match your search.');
-    td.colSpan = 8;
+    td.colSpan = 9;
     tr.append(td);
     body.append(tr);
   }
@@ -504,12 +506,12 @@ function render(updatedNumber) {
 }
 
 function exportCsv() {
-  const fields = ['Data source', 'Prescription number', 'FedEx tracking number', 'Status', 'Received by FedEx', 'Acceptance source', 'Actual ship date and time', 'Delivered', 'Delivery source', 'Calendar transit days', 'Business transit days', 'Transit start source', 'Scan history', 'Notes'];
+  const fields = ['Data source', 'Prescription number', 'FedEx tracking number', 'Status', 'Received by FedEx', 'Acceptance source', 'Actual ship date and time', 'Delivered', 'Delivery source', 'Calendar transit days', 'Business transit days', 'Transit start source', 'Shipping service', 'Scan history', 'Notes'];
   const data = rows.map(row => {
     const duration = transitDays(row);
     return [
       view, row.rx, row.number, row.status, row.received, row.receivedSource, row.shipped, row.delivered, row.deliveredSource,
-      duration?.calendar, duration?.business, duration?.source,
+      duration?.calendar, duration?.business, duration?.source, row.service,
       row.events?.map(scan => [scan.time, scan.description, scan.location, scan.detail].filter(Boolean).join(' · ')).join('\n'),
       row.note,
     ];

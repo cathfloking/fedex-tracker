@@ -27,26 +27,41 @@ async function capture(number) {
   const tab = await chrome.tabs.create({url: 'https://www.fedex.com/fedextrack/?trknbr=' + number, active: false});
   const deadline = Date.now() + 40000;
   let clickedAt = 0;
+  let history;
+  let service;
+  let serviceDeadline;
   let stage = 'FedEx did not finish loading the tracking page.';
   while (Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 650));
     if (!await chrome.tabs.get(tab.id).catch(() => null)) throw new Error('The FedEx tab was closed.');
+    if (history && Date.now() >= serviceDeadline) break;
     const executions = await chrome.scripting.executeScript({
-      target: {tabId: tab.id}, func: readTravelHistory, args: [number, Date.now() - clickedAt > 4000],
+      target: {tabId: tab.id}, func: readTravelHistory, args: [number, Boolean(history) || Date.now() - clickedAt > 4000, Boolean(history)],
     }).catch(() => []);
     const result = executions[0]?.result;
     if (result?.clicked) clickedAt = Date.now();
-    if (result?.text || result?.notFound) {
+    if (result?.notFound || result?.archived) {
       await chrome.tabs.remove(tab.id).catch(() => {});
       return result;
     }
+    service ||= result?.service;
+    if (!history && result?.text) {
+      history = result.text;
+      serviceDeadline = Date.now() + 5000;
+    }
+    if (history && service) break;
+    if (history && result?.serviceUnavailable) break;
     if (result?.stage) stage = result.stage;
+  }
+  if (history) {
+    await chrome.tabs.remove(tab.id).catch(() => {});
+    return {text: history, service};
   }
   throw new Error(stage + ' The FedEx tab is still open for review.');
 }
 
 // Read the rendered history in the tab opened for this tracking number.
-function readTravelHistory(number, canExpand) {
+function readTravelHistory(number, canExpand, seekService) {
   if (location.origin !== 'https://www.fedex.com') return;
   if (!/\/fedextrack(?:\/|$)/i.test(location.pathname)) return {stage: 'FedEx redirected away from the tracking page.'};
   const query = new URLSearchParams(location.search);
@@ -85,14 +100,14 @@ function readTravelHistory(number, canExpand) {
     if (!['ship date', 'delivered'].some(key => /\d{1,2}\/\d{1,2}\/\d{4}/.test(summary.get(key) || ''))) {
       return {stage: 'The older FedEx summary did not show a readable ship or delivery date.'};
     }
-    return {text: ['FedEx older tracking ID summary', ...[...summary].map(([label, value]) => label + ': ' + value)].join('\n')};
+    return {archived: true, text: ['FedEx older tracking ID summary', ...[...summary].map(([label, value]) => label + ': ' + value)].join('\n')};
   }
 
   const headingText = /^(?:(?:view|show|hide|expand|collapse|see)\s+)?(?:shipment\s+)?(?:travel history|tracking history|shipment progress)(?:\s+details)?$/i;
   const dateLine = /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*,?\s+)?(?:\d{1,2}\/\d{1,2}\/\d{2,4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})(?=\s|$)/im;
   const timeLine = /\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)\b/i;
   const nextSection = /^(shipment facts|shipment overview|shipment details|proof of delivery|quick links|about fedex)$/i;
-  const label = node => (node.getAttribute('aria-label') || node.innerText || '').trim().replace(/\s+/g, ' ');
+  const label = node => (node?.getAttribute('aria-label') || node?.innerText || '').trim().replace(/\s+/g, ' ');
   const roots = [document];
   for (const root of roots) {
     for (const node of root.querySelectorAll('*')) {
@@ -101,8 +116,48 @@ function readTravelHistory(number, canExpand) {
   }
   const controls = 'button,[role="button"],[role="tab"],summary,a';
   const selectors = 'h1,h2,h3,h4,h5,h6,[role="heading"],span,' + controls;
-  const headings = roots.flatMap(root => [...root.querySelectorAll(selectors)])
-    .filter(node => node.getClientRects().length && headingText.test(label(node)));
+  const visible = node => Boolean(node?.getClientRects?.().length) && getComputedStyle(node).visibility === 'visible';
+  const select = selector => roots.flatMap(root => [...root.querySelectorAll(selector)]);
+  const opened = globalThis.fedexTrackerOpenedControls ??= new WeakSet();
+  const canOpen = node => visible(node) && !opened.has(node) &&
+    !node.matches(':disabled,[aria-disabled="true"]') && node.getAttribute('aria-expanded') !== 'true' &&
+    node.getAttribute('aria-selected') !== 'true';
+
+  const serviceLabels = select('th,td,[role="rowheader"],[role="cell"],dt,span,div,p')
+    .filter(node => visible(node) && /^service:?$/i.test(label(node)));
+  const serviceValue = value => {
+    const text = value?.trim().replace(/\s+/g, ' ');
+    return text && text.length <= 100 &&
+      !/^(service|terms|special handling(?: section)?|signature services)$/i.test(text) ? text : undefined;
+  };
+  let service;
+  for (const field of serviceLabels) {
+    const value = field.nextElementSibling || (label(field.parentElement) === label(field) && field.parentElement.nextElementSibling);
+    if (!visible(value)) continue;
+    service = serviceValue(value.innerText);
+    if (service) break;
+  }
+  if (!service) {
+    const lines = visibleText.split(/[\n\t]/).map(line => line.trim()).filter(Boolean);
+    const section = lines.findIndex(line => /^services$/i.test(line));
+    const field = lines[section + 1]?.match(/^service(?:\s*:\s*|\s+|$)(.*)$/i);
+    if (section >= 0 && field) service = serviceValue(field[1] || lines[section + 2]);
+  }
+
+  if (seekService) {
+    if (service) return {service};
+    const serviceControls = select(controls)
+      .filter(node => visible(node) && /^(?:(?:view|show|expand)\s+)?(?:shipment facts|shipment details|services)$/i.test(label(node)));
+    const toggle = serviceControls.find(canOpen);
+    if (toggle) {
+      opened.add(toggle);
+      toggle.click();
+      return {clicked: true};
+    }
+    return serviceControls.length ? {} : {serviceUnavailable: true};
+  }
+
+  const headings = select(selectors).filter(node => visible(node) && headingText.test(label(node)));
 
   function historyText(container, controlled) {
     const lines = (container.innerText || '').split('\n').map(line => line.trim());
@@ -119,18 +174,14 @@ function readTravelHistory(number, canExpand) {
     const controlled = control && heading.getRootNode().getElementById(control);
     if (controlled?.getClientRects().length) {
       const text = historyText(controlled, true);
-      if (text) return {text};
+      if (text) return {text, service};
     }
     let container = heading.parentElement;
     for (let depth = 0; container && depth < 8 && container !== document.body; depth++, container = container.parentElement) {
       const text = historyText(container, false);
-      if (text) return {text};
+      if (text) return {text, service};
     }
   }
-  const opened = globalThis.fedexTrackerOpenedControls ??= new WeakSet();
-  const canOpen = node => node && node.getClientRects().length && !opened.has(node) &&
-    !node.matches(':disabled,[aria-disabled="true"]') && node.getAttribute('aria-expanded') !== 'true' &&
-    node.getAttribute('aria-selected') !== 'true';
 
   const moreDetails = roots.flatMap(root => [...root.querySelectorAll(controls)])
     .find(node => /^view more details$/i.test(label(node)) && canOpen(node));
@@ -141,16 +192,16 @@ function readTravelHistory(number, canExpand) {
     if (historyToggle) {
       opened.add(historyToggle);
       historyToggle.click();
-      return {clicked: true, stage: 'FedEx opened Travel History, but no dated scans were readable.'};
+      return {clicked: true, service, stage: 'FedEx opened Travel History, but no dated scans were readable.'};
     }
     if (moreDetails) {
       opened.add(moreDetails);
       moreDetails.click();
-      return {clicked: true, stage: 'FedEx shipment details opened. Waiting for Travel History.'};
+      return {clicked: true, service, stage: 'FedEx shipment details opened. Waiting for Travel History.'};
     }
   }
-  if (moreDetails) return {stage: 'FedEx showed View more details, but Travel History is still loading.'};
-  return {stage: headings.length
+  if (moreDetails) return {service, stage: 'FedEx showed View more details, but Travel History is still loading.'};
+  return {service, stage: headings.length
     ? 'Travel history was found, but no dated scans were readable. Check whether FedEx shows scans.'
     : 'The tracking page loaded, but its Travel history section could not be found.'};
 }

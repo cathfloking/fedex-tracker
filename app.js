@@ -22,6 +22,7 @@ let rows = [];
 let busy = false;
 let stopBatch = false;
 let capturePausedUntil = 0;
+let cooldownInterval;
 let detailRow;
 let view;
 let config = {};
@@ -63,8 +64,7 @@ function setBusy(value) {
   busy = value;
   for (const id of ['choose', 'lookup', 'live-lookup', 'sheet', 'header-row', 'rx-column', 'tracking-column', 'export']) $(id).disabled = value;
   if (!value) $('export').disabled = !rows.length;
-  $('capture-batch').disabled = value || !pendingNumbers().length;
-  $('capture-history').disabled = value || (hasCapture(detailRow) && !detailRow?.notFound);
+  updateCaptureButtons();
   $('manual-import').disabled = value;
 }
 
@@ -283,17 +283,50 @@ function applyCapture(number, {text, notFound, service}) {
   return result;
 }
 
-function cooldownMessage() {
-  const seconds = Math.ceil((capturePausedUntil - Date.now()) / 1000);
-  return seconds > 0 ? `FedEx lookups are paused. Try again in ${seconds} seconds.` : '';
+function cooldownRemaining() {
+  return Math.max(0, capturePausedUntil - Date.now());
+}
+
+function updateCaptureButtons() {
+  const unavailable = busy || cooldownRemaining() > 0;
+  $('capture-batch').disabled = unavailable || !pendingNumbers().length;
+  $('capture-history').disabled = unavailable || (hasCapture(detailRow) && !detailRow?.notFound);
+}
+
+function startCaptureCooldown() {
+  capturePausedUntil = Date.now() + batchCooldownMs;
+  const displays = document.querySelectorAll('[data-capture-cooldown]');
+  const tick = () => {
+    const remaining = cooldownRemaining();
+    const seconds = Math.ceil(remaining / 1000);
+    const time = '0:' + String(seconds).padStart(2, '0');
+    for (const display of displays) {
+      display.hidden = !remaining;
+      const clock = display.querySelector('[role="timer"]');
+      if (clock.textContent !== time) clock.textContent = time;
+      display.querySelector('progress').value = batchCooldownMs - remaining;
+    }
+    if (remaining) return;
+    clearInterval(cooldownInterval);
+    capturePausedUntil = 0;
+    updateCaptureButtons();
+    captureStatus(pendingNumbers().length
+      ? 'Cooldown complete. Select Capture pending shipments to resume.'
+      : 'Cooldown complete. You can retry unconfirmed shipments.');
+    if ($('details').open && detailRow?.notFound) {
+      updateNotice($('manual-message'), 'Cooldown complete. You can retry this shipment.');
+    }
+  };
+  clearInterval(cooldownInterval);
+  cooldownInterval = setInterval(tick, 200);
+  tick();
 }
 
 async function captureBatch() {
   if (busy || view !== 'manual') return;
   const numbers = pendingNumbers();
   if (!numbers.length) return;
-  const cooldown = cooldownMessage();
-  if (cooldown) return captureStatus(cooldown, true);
+  if (cooldownRemaining()) return;
   stopBatch = false;
   setBusy(true);
   $('stop-batch').hidden = false;
@@ -314,9 +347,9 @@ async function captureBatch() {
       consecutiveMisses = result.notFound ? consecutiveMisses + 1 : 0;
       completed++;
       if (consecutiveMisses >= 2) {
-        capturePausedUntil = Date.now() + batchCooldownMs;
+        startCaptureCooldown();
         const remaining = numbers.length - completed;
-        captureStatus(`FedEx returned two consecutive not-found responses. ${completed} of ${numbers.length} checked, ${remaining} pending. Wait 30 seconds before resuming or retrying unconfirmed shipments.`, true);
+        captureStatus(`FedEx returned two consecutive not-found responses. ${completed} of ${numbers.length} checked, ${remaining} pending. Resume or retry when the countdown ends.`, true);
         return;
       }
     }
@@ -386,7 +419,7 @@ function showDetails(row, open = true) {
     notice.className = row.notFound ? 'capture-error' : hasCapture(row) ? 'capture-confirmation' : '';
     const captureButton = $('capture-history');
     captureButton.textContent = row.notFound ? 'Retry FedEx lookup' : 'Capture from FedEx';
-    captureButton.disabled = busy || (hasCapture(row) && !row.notFound);
+    updateCaptureButtons();
     $('manual-import').disabled = busy;
     const importResult = captureResult => {
       const result = applyCapture(row.number, captureResult);
@@ -421,8 +454,7 @@ function showDetails(row, open = true) {
     };
     async function capture() {
       if (busy || (hasCapture(row) && !row.notFound)) return;
-      const cooldown = cooldownMessage();
-      if (cooldown) return showError(new Error(cooldown));
+      if (cooldownRemaining()) return;
       setBusy(true);
       notice.className = '';
       updateNotice(notice, 'Capturing FedEx tracking details in the background…');
@@ -491,7 +523,7 @@ function render(updatedNumber) {
   $('results').hidden = !view;
   $('export').disabled = busy || !rows.length;
   $('capture-batch').hidden = view !== 'manual';
-  $('capture-batch').disabled = busy || !pendingNumbers().length;
+  updateCaptureButtons();
   if (!view) return;
   $('result-description').textContent = {
     manual: 'FedEx tracking results', sandbox: 'FedEx sandbox results', live: 'Live FedEx tracking results',

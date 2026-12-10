@@ -65,6 +65,16 @@ function setBusy(value) {
   $('manual-import').disabled = value;
 }
 
+function xlsxText(cell) {
+  const value = cell.value;
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value) || String(value).length > 15) return '[Save long identifiers as text in Excel]';
+    if (/^0+$/.test(cell.numFmt || '')) return String(value).padStart(cell.numFmt.length, '0');
+  }
+  if (value && typeof value === 'object' && 'formula' in value) return '';
+  return cell.text.trim();
+}
+
 async function readFile(file) {
   if (!file || busy) return;
   setBusy(true);

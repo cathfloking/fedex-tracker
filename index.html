@@ -85,8 +85,11 @@
     </section>
     <footer>Transit days use the carrier’s local dates. Business days count weekdays and Saturday deliveries. Holidays follow the weekday rule.</footer>
   </main>
-  <dialog id="details"><div class="dialog-head"><div><h2>Tracking details</h2><p id="detail-id"></p></div><form method="dialog"><button class="secondary" aria-label="Close details"><span data-icon="x"></span></button></form></div><form id="manual-entry" hidden>
-    <button id="capture-history" type="button" class="primary">Capture from FedEx</button>
+  <dialog id="details"><div class="dialog-head"><div><h2>Tracking details</h2><p id="detail-id"></p></div><form id="close-tracking-details" method="dialog"><button class="secondary" aria-label="Close details"><span data-icon="x"></span></button></form></div><form id="manual-entry" hidden>
+    <div class="capture-actions">
+      <button id="capture-history" type="button" class="primary">Capture from FedEx</button>
+      <button type="submit" form="close-tracking-details" class="secondary">Done</button>
+    </div>
     <p id="manual-message" role="status"></p>
     <div class="capture-cooldown" data-capture-cooldown hidden>
         <div><span>FedEx cooldown</span><span role="timer" aria-label="Time remaining">0:30</span></div>
@@ -95,7 +98,7 @@
     <label for="manual-text">Paste FedEx Travel history</label>
     <textarea id="manual-text" rows="5" maxlength="50000" required placeholder="Copy the dated scans from FedEx’s Travel history section."></textarea>
     <button class="secondary" id="manual-import">Import scans</button>
-  </form><div id="detail-body"></div><form method="dialog" class="dialog-footer"><button class="secondary">Done</button></form></dialog>
+  </form><div id="detail-body"></div></dialog>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

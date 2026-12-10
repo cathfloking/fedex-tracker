@@ -15,10 +15,13 @@ for (const node of document.querySelectorAll('[data-icon]')) {
 
 const trackingPattern = /^\d{12,22}$/;
 const maxRows = 1000;
+const batchSpacingMs = 3000;
+const batchCooldownMs = 30000;
 let sheets = [];
 let rows = [];
 let busy = false;
 let stopBatch = false;
+let capturePausedUntil = 0;
 let detailRow;
 let view;
 let config = {};
@@ -61,7 +64,7 @@ function setBusy(value) {
   for (const id of ['choose', 'lookup', 'live-lookup', 'sheet', 'header-row', 'rx-column', 'tracking-column', 'export']) $(id).disabled = value;
   if (!value) $('export').disabled = !rows.length;
   $('capture-batch').disabled = value || !pendingNumbers().length;
-  $('capture-history').disabled = value || hasCapture(detailRow);
+  $('capture-history').disabled = value || (hasCapture(detailRow) && !detailRow?.notFound);
   $('manual-import').disabled = value;
 }
 
@@ -257,7 +260,7 @@ function captureStatus(text, error = false) {
 function applyCapture(number, {text, notFound, service}) {
   const result = notFound ? {
     notFound: true,
-    status: 'Tracking number not found',
+    status: 'FedEx lookup unconfirmed',
     group: 'Review',
     events: [],
     shipped: undefined,
@@ -266,11 +269,12 @@ function applyCapture(number, {text, notFound, service}) {
     receivedSource: undefined,
     deliveredSource: undefined,
     service: undefined,
-    note: 'FedEx could not find this tracking number. Check the number with the shipper.',
+    note: 'FedEx returned a not-found response. Retry the lookup or verify the number on FedEx before treating it as invalid.',
   } : parseArchivedTracking(text, number) || parseTravelHistory(text);
   if (!result) throw new Error('No dated scans or matching older shipment summary recognized.');
   for (const shipment of rows) {
     if (shipment.number !== number) continue;
+    if (shipment.notFound) shipment.note = undefined;
     Object.assign(shipment, {archive: false, notFound: false}, result);
     if (service) shipment.service = service;
     if (!shipment.rx && !result.notFound) Object.assign(shipment, {status: 'Missing prescription number', group: 'Review'});
@@ -279,26 +283,45 @@ function applyCapture(number, {text, notFound, service}) {
   return result;
 }
 
+function cooldownMessage() {
+  const seconds = Math.ceil((capturePausedUntil - Date.now()) / 1000);
+  return seconds > 0 ? `FedEx lookups are paused. Try again in ${seconds} seconds.` : '';
+}
+
 async function captureBatch() {
   if (busy || view !== 'manual') return;
   const numbers = pendingNumbers();
   if (!numbers.length) return;
+  const cooldown = cooldownMessage();
+  if (cooldown) return captureStatus(cooldown, true);
   stopBatch = false;
   setBusy(true);
   $('stop-batch').hidden = false;
   $('stop-batch').disabled = false;
   let completed = 0;
   let notFound = 0;
+  let consecutiveMisses = 0;
   try {
     for (const number of numbers) {
       if (stopBatch) break;
+      if (completed > 0) {
+        await new Promise(resolve => setTimeout(resolve, batchSpacingMs));
+        if (stopBatch) break;
+      }
       captureStatus(`Capturing tracking number ${completed + 1} of ${numbers.length} in the background…`);
       const result = applyCapture(number, await captureTravelHistory(number));
       if (result.notFound) notFound++;
+      consecutiveMisses = result.notFound ? consecutiveMisses + 1 : 0;
       completed++;
+      if (consecutiveMisses >= 2) {
+        capturePausedUntil = Date.now() + batchCooldownMs;
+        const remaining = numbers.length - completed;
+        captureStatus(`FedEx returned two consecutive not-found responses. ${completed} of ${numbers.length} checked, ${remaining} pending. Wait 30 seconds before resuming or retrying unconfirmed shipments.`, true);
+        return;
+      }
     }
     const summary = notFound
-      ? `${completed} of ${numbers.length} tracking numbers checked. ${notFound} not found and marked for review. Results are ready to export.`
+      ? `${completed} of ${numbers.length} tracking numbers checked. ${notFound} unconfirmed and marked for review. Results are ready to export.`
       : `${completed} of ${numbers.length} tracking numbers captured. Results are ready to export.`;
     captureStatus((stopBatch && completed < numbers.length ? 'Batch stopped. ' : '') + summary);
   } catch (error) {
@@ -356,19 +379,20 @@ function showDetails(row, open = true) {
   manual.hidden = view !== 'manual' || !trackingPattern.test(row.number);
   if (!manual.hidden) {
     $('manual-text').value = '';
-    $('manual-message').textContent = hasCapture(row)
-      ? 'Tracking details are already in Shipment results. Click Done to return.'
-      : '';
+    $('manual-message').textContent = row.notFound
+      ? 'FedEx returned a not-found response. You can retry this shipment or check it on FedEx.'
+      : hasCapture(row) ? 'Tracking details are already in Shipment results. Click Done to return.' : '';
     const notice = $('manual-message');
-    notice.className = hasCapture(row) ? 'capture-confirmation' : '';
+    notice.className = row.notFound ? 'capture-error' : hasCapture(row) ? 'capture-confirmation' : '';
     const captureButton = $('capture-history');
-    captureButton.disabled = busy || hasCapture(row);
+    captureButton.textContent = row.notFound ? 'Retry FedEx lookup' : 'Capture from FedEx';
+    captureButton.disabled = busy || (hasCapture(row) && !row.notFound);
     $('manual-import').disabled = busy;
     const importResult = captureResult => {
       const result = applyCapture(row.number, captureResult);
       const count = result.events.length;
       const confirmation = result.notFound
-        ? `FedEx could not find ${row.number}. The matching rows are marked for review.`
+        ? `FedEx returned a not-found response for ${row.number}. The matching rows are marked for review and can be retried.`
         : result.archive
         ? `Added the older FedEx shipment summary to Shipment results for ${row.number}.`
         : `Added ${count} ${count === 1 ? 'scan' : 'scans'} to Shipment results for ${row.number}.`;
@@ -396,7 +420,9 @@ function showDetails(row, open = true) {
       }
     };
     async function capture() {
-      if (busy || hasCapture(row)) return;
+      if (busy || (hasCapture(row) && !row.notFound)) return;
+      const cooldown = cooldownMessage();
+      if (cooldown) return showError(new Error(cooldown));
       setBusy(true);
       notice.className = '';
       updateNotice(notice, 'Capturing FedEx tracking details in the background…');

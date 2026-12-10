@@ -1,5 +1,6 @@
 import Papa from 'papaparse';
 import './styles.css';
+import {parseTravelHistory} from './manual-tracking.js';
 
 const icons = import.meta.glob('./icons/*.svg', {query: '?raw', import: 'default', eager: true});
 const icon = name => icons['./icons/' + name + '.svg'] || '';
@@ -24,7 +25,8 @@ const sampleRows = [
 ];
 fetch('/api/config').then(response => response.json()).then(data => {
   config = data;
-  $('connection').textContent = data.sandbox ? 'FedEx sandbox' : data.live ? 'Live FedEx lookup' : 'Demo mode';
+  $('connection').textContent = data.sandbox ? 'FedEx sandbox' : data.live ? 'Live FedEx lookup' : 'Manual tracking available';
+  $('live-lookup').hidden = !data.live;
 }).catch(() => { $('connection').textContent = 'Connection unavailable'; });
 
 function element(tag, content, className) {
@@ -43,7 +45,7 @@ function message(text, error = false) {
 
 function setBusy(value) {
   busy = value;
-  for (const id of ['choose', 'sample', 'lookup', 'sheet', 'header-row', 'rx-column', 'tracking-column', 'export']) $(id).disabled = value;
+  for (const id of ['choose', 'sample', 'lookup', 'live-lookup', 'sheet', 'header-row', 'rx-column', 'tracking-column', 'export']) $(id).disabled = value;
   if (!value) $('export').disabled = !rows.length;
 }
 
@@ -147,7 +149,21 @@ async function lookup(event) {
   const records = data.slice(headerIndex() + 1).filter(row => row.some(value => String(value ?? '').trim()));
   if (!records.length) return message('No shipment rows were found below the selected header.', true);
   if (tooManyRows || records.length > maxRows) return message('Use a worksheet with up to 1,000 shipment rows.', true);
-  if (!config.live) return message('Live lookup requires a configured FedEx connection. Sample data is available above.', true);
+  if (event.submitter?.id !== 'live-lookup') {
+    rows = records.map(row => {
+      const rx = String(row[rxColumn] ?? '').trim();
+      const number = String(row[trackingColumn] ?? '').trim().replace(/[\s-]+/g, '');
+      return {rx, number, group: 'Review', status: !rx ? 'Missing prescription number'
+        : trackingPattern.test(number) ? 'Awaiting scan history' : 'Invalid tracking number'};
+    });
+    view = 'manual';
+    $('search').value = '';
+    $('filter').value = '';
+    render();
+    message('Open a tracking number on FedEx, then use the row arrow to paste its Travel history.');
+    return;
+  }
+  if (!config.live) return message('Live lookup requires a configured FedEx connection.', true);
 
   setBusy(true);
   try {
@@ -210,7 +226,7 @@ function fedexLink(number) {
   return link;
 }
 
-function showDetails(row) {
+function showDetails(row, open = true) {
   $('detail-id').textContent = [row.rx, row.number, view === 'sample' && 'Sample data'].filter(Boolean).join(' · ');
   const body = $('detail-body');
   body.replaceChildren(element('p', [row.status, row.service].filter(Boolean).join(' · ')));
@@ -241,12 +257,31 @@ function showDetails(row) {
   } else {
     body.append(element('p', 'No scan events available.'));
   }
-  if (view === 'live' && trackingPattern.test(row.number)) {
+  if (['live', 'manual'].includes(view) && trackingPattern.test(row.number)) {
     const link = fedexLink(row.number);
     link.textContent = 'View tracking on FedEx';
     body.append(link);
   }
-  $('details').showModal();
+  const manual = $('manual-entry');
+  manual.hidden = view !== 'manual' || !row.rx || !trackingPattern.test(row.number);
+  if (!manual.hidden) {
+    $('manual-text').value = '';
+    $('manual-message').textContent = '';
+    manual.onsubmit = event => {
+      event.preventDefault();
+      const result = parseTravelHistory($('manual-text').value);
+      if (!result) {
+        $('manual-message').textContent = 'No scans recognized. Copy the dated events from the US English Travel history section.';
+        return;
+      }
+      for (const shipment of rows) {
+        if (shipment.rx && shipment.number === row.number) Object.assign(shipment, result);
+      }
+      showDetails(row, false);
+      $('manual-message').textContent = 'Travel history imported. Compare the timestamps below with FedEx.';
+    };
+  }
+  if (open) $('details').showModal();
 }
 
 function renderRows() {
@@ -259,7 +294,7 @@ function renderRows() {
     const tr = element('tr');
     for (const content of [
       row.rx || '—',
-      view === 'live' && trackingPattern.test(row.number) ? fedexLink(row.number) : row.number || '—',
+      ['live', 'manual'].includes(view) && trackingPattern.test(row.number) ? fedexLink(row.number) : row.number || '—',
       element('span', row.status, 'badge ' + row.group.toLowerCase().replace(' ', '-')),
       timestamp(row.received),
       timestamp(row.delivered),
@@ -289,7 +324,7 @@ function renderRows() {
 
 function render() {
   $('result-description').textContent = {
-    sample: 'Sample shipment data', sandbox: 'FedEx sandbox results', live: 'Live FedEx tracking results',
+    sample: 'Sample shipment data', manual: 'Tracking from pasted FedEx travel history', sandbox: 'FedEx sandbox results', live: 'Live FedEx tracking results',
   }[view];
   const metrics = [
     ['Total shipments', 'package', rows.length],
@@ -337,6 +372,7 @@ for (const name of ['dragover', 'dragleave', 'drop']) {
   });
 }
 $('mapping').addEventListener('submit', lookup);
+$('details').addEventListener('close', render);
 $('sheet').addEventListener('change', mapColumns);
 $('header-row').addEventListener('input', mapColumns);
 $('search').addEventListener('input', renderRows);

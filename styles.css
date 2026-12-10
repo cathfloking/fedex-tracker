@@ -96,3 +96,8 @@ dialog::backdrop{background:#12293480}
 @media(max-width:780px){#mapping{grid-template-columns:1fr 1fr}.metric{gap:8px;padding:9px}.metric .tile{width:30px;height:30px}.metric .tile svg{width:17px;height:17px}}
 @media(max-width:550px){.shell{width:calc(100% - 24px)}.import{padding:13px}.metrics{grid-template-columns:repeat(2,1fr)}.intro{padding-top:24px}.import-footer{flex-wrap:wrap}.filters{align-items:stretch;flex-direction:column}.search{width:100%}}
 .timeline strong{display:block}
+#manual-entry{display:grid;gap:8px;padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+#manual-entry label{font-weight:700;font-size:13px}
+#manual-entry textarea{width:100%;resize:vertical;font:inherit;border:1px solid var(--line);border-radius:9px;padding:8px 10px;color:inherit}
+#manual-entry button{justify-self:start}
+#manual-message:empty{display:none}

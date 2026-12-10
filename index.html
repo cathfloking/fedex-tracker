@@ -33,7 +33,8 @@
         <label>Header row <input type="number" id="header-row" min="1" max="100" value="1" required></label>
         <label>Prescription number <select id="rx-column" required></select></label>
         <label>Tracking number <select id="tracking-column" required></select></label>
-        <button class="primary" id="lookup">Check shipments</button>
+        <button class="primary" id="lookup">Prepare manual tracking</button>
+        <button class="secondary" id="live-lookup" hidden>Check with FedEx API</button>
       </form>
       <p id="message" class="message" role="status" hidden></p>
     </section>
@@ -49,7 +50,12 @@
     </section>
     <footer>FedEx tracking events · Timestamps shown in the carrier’s local time when available.</footer>
   </main>
-  <dialog id="details"><div class="dialog-head"><div><h2>Tracking details</h2><p id="detail-id"></p></div><form method="dialog"><button class="secondary" aria-label="Close details"><span data-icon="x"></span></button></form></div><div id="detail-body"></div></dialog>
+  <dialog id="details"><div class="dialog-head"><div><h2>Tracking details</h2><p id="detail-id"></p></div><form method="dialog"><button class="secondary" aria-label="Close details"><span data-icon="x"></span></button></form></div><form id="manual-entry" hidden>
+    <label for="manual-text">Paste FedEx Travel history</label>
+    <textarea id="manual-text" rows="5" maxlength="50000" required placeholder="Copy the dated scans from FedEx’s Travel history section."></textarea>
+    <button class="primary">Import scans</button>
+    <p id="manual-message" role="status"></p>
+  </form><div id="detail-body"></div></dialog>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

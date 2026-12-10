@@ -25,3 +25,9 @@ The server authenticates with OAuth and requests detailed scans in batches of up
 Use one row per prescription and tracking number, with up to 1,000 shipment rows in a file up to 5 MB. Store identifier columns as text in Excel to protect leading zeros and long numbers. Column names such as `Prescription Number` and `FedEx Tracking Number` are auto-detected and can be changed after upload. Repeated tracking numbers are looked up once and mapped back to every matching prescription row.
 
 **Received by FedEx** uses the earliest dated pickup or drop-off scan when available, with actual pickup as a fallback. **Actual ship date and time** appears in the details when FedEx supplies it. **Delivered** uses FedEx's actual delivery timestamp or a delivery scan. These fields exclude label creation and estimates. Delivery means carrier-reported delivery and does not establish who received the package. Times keep any offset supplied by FedEx. Open a row to view its detailed scan history, or export the shipment results and scans to CSV.
+
+## Manual tracking without a FedEx API account
+
+Import a spreadsheet and choose **Prepare manual tracking**. Open the tracking number on FedEx, expand **Travel history**, and copy the dated scans. Open the row's tracking details in the tracker, paste the text, and choose **Import scans**. Compare the resulting timestamps against FedEx. The app shares the imported scans across prescription rows with the same tracking number.
+
+The importer expects US English date headings (for example, `Monday, 12/7/26`) and AM/PM times. It preserves the displayed scan times without assigning a time-zone offset. Copy travel history only. Pasted text is processed in the browser and the session clears on reload, so export your results before closing the app.

@@ -2,6 +2,7 @@ import Papa from 'papaparse';
 import './styles.css';
 import {parseTravelHistory} from './manual-tracking.js';
 import {captureTravelHistory} from './browser-capture.js';
+import {transitDays} from './transit-days.js';
 
 const icons = import.meta.glob('./icons/*.svg', {query: '?raw', import: 'default', eager: true});
 const icon = name => icons['./icons/' + name + '.svg'] || '';
@@ -17,6 +18,7 @@ let sheets = [];
 let rows = [];
 let busy = false;
 let stopBatch = false;
+let detailRow;
 let view = 'sample';
 let config = {};
 const sampleRows = [
@@ -50,7 +52,7 @@ function setBusy(value) {
   for (const id of ['choose', 'sample', 'lookup', 'live-lookup', 'sheet', 'header-row', 'rx-column', 'tracking-column', 'export']) $(id).disabled = value;
   if (!value) $('export').disabled = !rows.length;
   $('capture-batch').disabled = value || !pendingNumbers().length;
-  $('capture-history').disabled = value;
+  $('capture-history').disabled = value || Boolean(detailRow?.events?.length);
   $('manual-import').disabled = value;
 }
 
@@ -155,13 +157,15 @@ async function lookup(event) {
   const records = data.slice(headerIndex() + 1).filter(row => row.some(value => String(value ?? '').trim()));
   if (!records.length) return message('No shipment rows were found below the selected header.', true);
   if (tooManyRows || records.length > maxRows) return message('Use a worksheet with up to 1,000 shipment rows.', true);
+  const shipments = records.map(row => ({
+    rx: String(row[rxColumn] ?? '').trim(),
+    number: String(row[trackingColumn] ?? '').trim().replace(/[\s-]+/g, ''),
+  }));
   if (event.submitter?.id !== 'live-lookup') {
-    rows = records.map(row => {
-      const rx = String(row[rxColumn] ?? '').trim();
-      const number = String(row[trackingColumn] ?? '').trim().replace(/[\s-]+/g, '');
-      return {rx, number, group: 'Review', status: !rx ? 'Missing prescription number'
-        : trackingPattern.test(number) ? 'Awaiting scan history' : 'Invalid tracking number'};
-    });
+    rows = shipments.map(row => ({
+      ...row, group: 'Review', status: !row.rx ? 'Missing prescription number'
+        : trackingPattern.test(row.number) ? 'Awaiting scan history' : 'Invalid tracking number',
+    }));
     view = 'manual';
     captureStatus('');
     $('search').value = '';
@@ -174,11 +178,7 @@ async function lookup(event) {
 
   setBusy(true);
   try {
-    const shipments = records.map(row => ({
-      rx: String(row[rxColumn] ?? '').trim(),
-      number: String(row[trackingColumn] ?? '').trim().replace(/[\s-]+/g, ''),
-    }));
-    const eligible = [...new Set(shipments.filter(row => row.rx && trackingPattern.test(row.number)).map(row => row.number))];
+    const eligible = uniqueNumbers(shipments);
     const results = new Map();
     let failure;
     for (let i = 0; i < eligible.length; i += 30) {
@@ -199,7 +199,7 @@ async function lookup(event) {
     }
     rows = shipments.map(row => {
       let result = results.get(row.number);
-      if (!row.rx) result = {status: 'Missing prescription number', group: 'Review'};
+      if (!row.rx) result = {...result, status: 'Missing prescription number', group: 'Review'};
       else if (!trackingPattern.test(row.number)) {
         result = {status: 'Invalid tracking number', group: 'Review', note: 'Use the full numeric tracking number. In Excel, store long identifiers as text.'};
       } else if (!result) result = {status: 'Lookup incomplete', group: 'Review', note: failure};
@@ -234,9 +234,12 @@ function fedexLink(number) {
   return link;
 }
 
+function uniqueNumbers(shipments) {
+  return [...new Set(shipments.map(row => row.number).filter(number => trackingPattern.test(number)))];
+}
+
 function pendingNumbers() {
-  return [...new Set(rows.filter(row => row.rx && trackingPattern.test(row.number) && !row.events?.length)
-    .map(row => row.number))];
+  return uniqueNumbers(rows.filter(row => !row.events?.length));
 }
 
 function captureStatus(text, error = false) {
@@ -250,7 +253,9 @@ function applyScans(number, text) {
   const result = parseTravelHistory(text);
   if (!result) throw new Error('No dated scans recognized in the FedEx Travel history.');
   for (const shipment of rows) {
-    if (shipment.rx && shipment.number === number) Object.assign(shipment, result);
+    if (shipment.number !== number) continue;
+    Object.assign(shipment, result);
+    if (!shipment.rx) Object.assign(shipment, {status: 'Missing prescription number', group: 'Review'});
   }
   render();
   return result.events.length;
@@ -283,6 +288,7 @@ async function captureBatch() {
 }
 
 function showDetails(row, open = true) {
+  detailRow = row;
   $('detail-id').textContent = [row.rx, row.number, view === 'sample' && 'Sample data'].filter(Boolean).join(' · ');
   const body = $('detail-body');
   body.replaceChildren(element('p', [row.status, row.service].filter(Boolean).join(' · ')));
@@ -298,6 +304,12 @@ function showDetails(row, open = true) {
     data.append(timestamp(value));
     if (source) data.append(element('small', source));
     item.append(element('dt', label), data);
+    milestones.append(item);
+  }
+  const duration = transitDays(row);
+  if (duration) {
+    const item = element('div');
+    item.append(element('dt', 'Transit days'), element('dd', `${duration.calendar} calendar · ${duration.business} business · From ${duration.source}`));
     milestones.append(item);
   }
   body.append(milestones, element('h3', 'Scan history'));
@@ -319,7 +331,7 @@ function showDetails(row, open = true) {
     body.append(link);
   }
   const manual = $('manual-entry');
-  manual.hidden = view !== 'manual' || !row.rx || !trackingPattern.test(row.number);
+  manual.hidden = view !== 'manual' || !trackingPattern.test(row.number);
   if (!manual.hidden) {
     $('manual-text').value = '';
     $('manual-message').textContent = row.events?.length
@@ -328,7 +340,7 @@ function showDetails(row, open = true) {
     const notice = $('manual-message');
     notice.className = row.events?.length ? 'capture-confirmation' : '';
     const captureButton = $('capture-history');
-    captureButton.disabled = busy;
+    captureButton.disabled = busy || Boolean(row.events?.length);
     $('manual-import').disabled = busy;
     const importText = text => {
       const count = applyScans(row.number, text);
@@ -357,7 +369,7 @@ function showDetails(row, open = true) {
       }
     };
     async function capture() {
-      if (busy) return;
+      if (busy || row.events?.length) return;
       setBusy(true);
       notice.className = '';
       notice.textContent = 'Capturing FedEx Travel history in the background…';
@@ -383,12 +395,15 @@ function renderRows() {
   body.replaceChildren();
   for (const row of visible) {
     const tr = element('tr');
+    const duration = transitDays(row);
     for (const content of [
       row.rx || '—',
       ['live', 'manual'].includes(view) && trackingPattern.test(row.number) ? fedexLink(row.number) : row.number || '—',
       element('span', row.status, 'badge ' + row.group.toLowerCase().replace(' ', '-')),
       timestamp(row.received),
       timestamp(row.delivered),
+      String(duration?.calendar ?? '—'),
+      String(duration?.business ?? '—'),
     ]) {
       const td = element('td');
       td.append(content);
@@ -406,11 +421,14 @@ function renderRows() {
   if (!visible.length) {
     const tr = element('tr');
     const td = element('td', 'No shipments match your search.');
-    td.colSpan = 6;
+    td.colSpan = 8;
     tr.append(td);
     body.append(tr);
   }
-  $('count').textContent = 'Showing ' + visible.length + ' of ' + rows.length + ' shipment rows';
+  const unique = uniqueNumbers(rows).length;
+  const duplicates = rows.filter(row => trackingPattern.test(row.number)).length - unique;
+  $('count').textContent = `Showing ${visible.length} of ${rows.length} shipment rows` +
+    (duplicates ? ` · ${unique} unique tracking ${unique === 1 ? 'number' : 'numbers'} · ${duplicates} duplicate ${duplicates === 1 ? 'row shares' : 'rows share'} results` : '');
 }
 
 function render() {
@@ -439,12 +457,16 @@ function render() {
 }
 
 function exportCsv() {
-  const fields = ['Data source', 'Prescription number', 'FedEx tracking number', 'Status', 'Received by FedEx', 'Acceptance source', 'Actual ship date and time', 'Delivered', 'Delivery source', 'Scan history', 'Notes'];
-  const data = rows.map(row => [
-    view, row.rx, row.number, row.status, row.received, row.receivedSource, row.shipped, row.delivered, row.deliveredSource,
-    row.events?.map(scan => [scan.time, scan.description, scan.location, scan.detail].filter(Boolean).join(' · ')).join('\n'),
-    row.note,
-  ]);
+  const fields = ['Data source', 'Prescription number', 'FedEx tracking number', 'Status', 'Received by FedEx', 'Acceptance source', 'Actual ship date and time', 'Delivered', 'Delivery source', 'Calendar transit days', 'Business transit days', 'Transit start source', 'Scan history', 'Notes'];
+  const data = rows.map(row => {
+    const duration = transitDays(row);
+    return [
+      view, row.rx, row.number, row.status, row.received, row.receivedSource, row.shipped, row.delivered, row.deliveredSource,
+      duration?.calendar, duration?.business, duration?.source,
+      row.events?.map(scan => [scan.time, scan.description, scan.location, scan.detail].filter(Boolean).join(' · ')).join('\n'),
+      row.note,
+    ];
+  });
   const csv = Papa.unparse({fields, data}, {escapeFormulae: true});
   const url = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
   const link = element('a');

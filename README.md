@@ -42,3 +42,11 @@ The importer expects US English date headings (for example, `Monday, 12/7/26`) a
 6. Review the imported timestamps and export the report before refreshing or closing the tracker. If FedEx needs interaction or its page layout prevents capture, the FedEx tab stays open and the paste workflow remains available.
 
 The extension uses Chrome or Edge's tab scripting permission for `www.fedex.com`. Capture starts only upon request from the tracker preview or the local app on port 3000. The extension receives the tracking number, with scan history returned locally to the dashboard. To use another dashboard origin, update both `externally_connectable.matches` in `browser-extension/manifest.json` and `dashboardOrigins` in `browser-extension/capture.js`.
+
+## Transit days and duplicate tracking numbers
+
+Each unique tracking number is checked once per import workflow. Spaces and hyphens in tracking numbers are ignored when matching duplicates. All matching rows retain their prescription identifiers and receive the same scan details. The results footer shows the count of unique numbers and duplicate rows when duplicates are present.
+
+Transit days run from FedEx's actual ship date, or the first acceptance scan when no ship date is available, through carrier-reported delivery. The app counts calendar date changes using the dates displayed by FedEx. The ship date is day zero. Business days count Monday through Friday and include Saturday when delivery occurs that day. Holidays follow the weekday rule. For example, Thursday to Saturday delivery is two calendar days and two business days, while Friday to Monday is three calendar days and one business day.
+
+The table and CSV show both counts. The shipment details and CSV show the start date source. Counts are blank until both dates are available and chronological.

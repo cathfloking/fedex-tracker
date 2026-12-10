@@ -66,7 +66,7 @@ input,select{border:1px solid var(--line);color:inherit;border-radius:9px;min-he
 .search:focus-within{outline:3px solid #1b8d83;outline-offset:2px}
 .search input:focus-visible{outline:none}
 .table-wrap{overflow:auto;position:relative}
-table{border-collapse:collapse;width:100%;min-width:740px;text-align:left;font-size:13px}
+table{border-collapse:collapse;width:100%;min-width:880px;text-align:left;font-size:13px}
 th,td{padding:11px 13px;border-top:1px solid var(--line)}
 th{background:#f3f8f9;color:#38505d;font-size:12px}
 td:first-child{font-weight:700}

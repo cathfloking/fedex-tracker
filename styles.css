@@ -181,7 +181,6 @@ dialog::backdrop{background:#12293480}
 .capture-cooldown{margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel,#fff);color:var(--muted);font-size:13px}
 .capture-cooldown>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .capture-cooldown [role=timer]{color:var(--teal);font-weight:750;font-variant-numeric:tabular-nums}
-.capture-cooldown progress{display:block;width:100%;height:5px;margin-top:7px;border:0;border-radius:10px;appearance:none;background:var(--theme-track,#e3efef);color:var(--teal);overflow:hidden}
-.capture-cooldown progress::-webkit-progress-bar{background:var(--theme-track,#e3efef)}
-.capture-cooldown progress::-webkit-progress-value{background:var(--teal);border-radius:10px}
-.capture-cooldown progress::-moz-progress-bar{background:var(--teal);border-radius:10px}
+.cooldown-track{display:block;height:5px;margin-top:7px;border-radius:10px;background:var(--theme-track,#e3efef);overflow:hidden}
+.cooldown-fill{display:block;width:100%;height:100%;border-radius:inherit;background:var(--teal);transform:scaleX(0);transform-origin:left center}
+@media(prefers-reduced-motion:reduce){.cooldown-track{display:none}}

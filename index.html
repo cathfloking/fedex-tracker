@@ -73,7 +73,7 @@
       <p id="capture-status" class="message capture-status" role="status" hidden></p>
       <div class="capture-cooldown" data-capture-cooldown hidden>
         <div><span>FedEx cooldown</span><span role="timer" aria-label="Time remaining">0:30</span></div>
-        <progress max="30000" value="0" aria-hidden="true"></progress>
+        <span class="cooldown-track" aria-hidden="true"><span class="cooldown-fill"></span></span>
       </div>
       <div class="metrics" id="metrics"></div>
       <div class="card data-card">
@@ -90,7 +90,7 @@
     <p id="manual-message" role="status"></p>
     <div class="capture-cooldown" data-capture-cooldown hidden>
         <div><span>FedEx cooldown</span><span role="timer" aria-label="Time remaining">0:30</span></div>
-        <progress max="30000" value="0" aria-hidden="true"></progress>
+        <span class="cooldown-track" aria-hidden="true"><span class="cooldown-fill"></span></span>
       </div>
     <label for="manual-text">Paste FedEx Travel history</label>
     <textarea id="manual-text" rows="5" maxlength="50000" required placeholder="Copy the dated scans from FedEx’s Travel history section."></textarea>

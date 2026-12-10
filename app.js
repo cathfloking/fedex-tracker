@@ -296,6 +296,13 @@ function updateCaptureButtons() {
 function startCaptureCooldown() {
   capturePausedUntil = Date.now() + batchCooldownMs;
   const displays = document.querySelectorAll('[data-capture-cooldown]');
+  const fills = Array.from(displays, display => {
+    display.hidden = false;
+    return display.querySelector('.cooldown-fill').animate(
+      [{transform: 'scaleX(0)'}, {transform: 'scaleX(1)'}],
+      {duration: cooldownRemaining(), easing: 'linear', fill: 'forwards'},
+    );
+  });
   const tick = () => {
     const remaining = cooldownRemaining();
     const seconds = Math.ceil(remaining / 1000);
@@ -304,10 +311,10 @@ function startCaptureCooldown() {
       display.hidden = !remaining;
       const clock = display.querySelector('[role="timer"]');
       if (clock.textContent !== time) clock.textContent = time;
-      display.querySelector('progress').value = batchCooldownMs - remaining;
     }
     if (remaining) return;
     clearInterval(cooldownInterval);
+    fills.forEach(animation => animation.cancel());
     capturePausedUntil = 0;
     updateCaptureButtons();
     captureStatus(pendingNumbers().length

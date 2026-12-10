@@ -25,54 +25,94 @@ chrome.runtime.onMessageExternal.addListener((request, sender, reply) => {
 
 async function capture(number, dashboardTab) {
   const tab = await chrome.tabs.create({url: 'https://www.fedex.com/fedextrack/?trknbr=' + number, active: true});
-  const deadline = Date.now() + 25000;
-  let expanded = false;
-  while (Date.now() < deadline) {
-    await new Promise(resolve => setTimeout(resolve, 600));
-    if (!await chrome.tabs.get(tab.id).catch(() => null)) throw new Error('The FedEx tab was closed.');
-    const executions = await chrome.scripting.executeScript({
-      target: {tabId: tab.id}, func: readTravelHistory, args: [number, !expanded],
-    }).catch(() => []);
-    const result = executions[0]?.result;
-    if (result?.clicked) expanded = true;
-    if (result?.text) {
-      if (dashboardTab !== undefined) await chrome.tabs.update(dashboardTab, {active: true}).catch(() => {});
-      return result.text;
+  const deadline = Date.now() + 40000;
+  let clickedAt = 0;
+  let stage = 'FedEx did not finish loading the tracking page.';
+  try {
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 650));
+      if (!await chrome.tabs.get(tab.id).catch(() => null)) throw new Error('The FedEx tab was closed.');
+      const executions = await chrome.scripting.executeScript({
+        target: {tabId: tab.id}, func: readTravelHistory, args: [number, Date.now() - clickedAt > 4000],
+      }).catch(() => []);
+      const result = executions[0]?.result;
+      if (result?.clicked) clickedAt = Date.now();
+      if (result?.text) return result.text;
+      if (result?.stage) stage = result.stage;
     }
+    throw new Error(stage + ' The FedEx tab is still open for review.');
+  } finally {
+    if (dashboardTab !== undefined) await chrome.tabs.update(dashboardTab, {active: true}).catch(() => {});
   }
-  throw new Error('Travel history was unavailable. The FedEx tab was left open so you can inspect it.');
 }
 
-// Runs in the visible FedEx tab. Only the dated travel history is returned.
+// Read the rendered history in the tab opened for this tracking number.
 function readTravelHistory(number, canExpand) {
-  if (location.origin !== 'https://www.fedex.com' || !/^\/fedextrack\/?$/.test(location.pathname)) return;
+  if (location.origin !== 'https://www.fedex.com') return;
+  if (!/\/fedextrack(?:\/|$)/i.test(location.pathname)) return {stage: 'FedEx redirected away from the tracking page.'};
   const query = new URLSearchParams(location.search);
-  if ((query.get('trknbr') ?? query.get('tracknumbers')) !== number) return;
-  const headingText = /^(?:(?:view|show|hide|expand|collapse)\s+)?(?:shipment\s+)?travel history$/i;
-  const dateLine = /^(?:\w+,?\s+)?\d{1,2}\/\d{1,2}\/\d{2,4}$/m;
-  const timeLine = /^\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)\b/im;
+  const fragment = new URLSearchParams(location.hash.replace(/^#(?:.*?\?)?/, ''));
+  const identifiers = [...query, ...fragment]
+    .filter(([key]) => /^(trknbr|tracknumbers?|trackingnumber)$/i.test(key))
+    .flatMap(([, value]) => value.split(/[\s,;]+/).filter(Boolean));
+  if (identifiers.length && identifiers.some(value => value !== number)) {
+    return {stage: 'The FedEx page URL contains a different tracking number.'};
+  }
+  const visibleText = document.body?.innerText || '';
+  if (!identifiers.length && !new RegExp('(?:^|[^0-9])' + number + '(?:$|[^0-9])').test(visibleText)) {
+    return {stage: 'The requested tracking number could not be verified on the FedEx page.'};
+  }
+
+  const headingText = /^(?:(?:view|show|hide|expand|collapse|see)\s+)?(?:shipment\s+)?(?:travel history|tracking history|shipment progress)(?:\s+details)?$/i;
+  const dateLine = /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*,?\s+)?(?:\d{1,2}\/\d{1,2}\/\d{2,4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})(?=\s|$)/im;
+  const timeLine = /\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)\b/i;
+  const nextSection = /^(shipment facts|shipment overview|shipment details|proof of delivery|quick links|about fedex)$/i;
   const label = node => (node.getAttribute('aria-label') || node.innerText || '').trim().replace(/\s+/g, ' ');
-  const panel = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role="heading"],button,[role="button"],summary,a')]
+  const roots = [document];
+  for (const root of roots) {
+    for (const node of root.querySelectorAll('*')) {
+      if (node.shadowRoot) roots.push(node.shadowRoot);
+    }
+  }
+  const selectors = 'h1,h2,h3,h4,h5,h6,[role="heading"],button,[role="button"],[role="tab"],summary,a,span';
+  const headings = roots.flatMap(root => [...root.querySelectorAll(selectors)])
     .filter(node => node.getClientRects().length && headingText.test(label(node)));
-  for (const heading of panel) {
-    let container = document.getElementById(heading.getAttribute('aria-controls')) || heading.parentElement;
-    for (let level = 0; container && level < 6 && container !== document.body; level++, container = container.parentElement) {
-      const text = container.innerText?.trim();
-      if (!text || text.length > 50000) continue;
-      const lines = text.split('\n');
-      const title = lines.findIndex(line => headingText.test(line.trim()));
-      const history = lines.slice(title + 1).join('\n').trim();
-      if (dateLine.test(history) && timeLine.test(history) && !/^(shipment facts|shipment overview|footer|quick links)$/im.test(history)) {
-        return {text: history};
-      }
+
+  function historyText(container, controlled) {
+    const lines = (container.innerText || '').split('\n').map(line => line.trim());
+    const title = lines.findIndex(line => headingText.test(line));
+    if (title < 0 && !controlled) return;
+    const history = lines.slice(title + 1);
+    const end = history.findIndex(line => nextSection.test(line));
+    const text = (end < 0 ? history : history.slice(0, end)).join('\n').trim();
+    if (text.length <= 50000 && dateLine.test(text) && timeLine.test(text)) return text;
+  }
+
+  for (const heading of headings) {
+    const control = heading.getAttribute('aria-controls');
+    const controlled = control && heading.getRootNode().getElementById(control);
+    if (controlled) {
+      const text = historyText(controlled, true);
+      if (text) return {text};
+    }
+    let container = heading.parentElement;
+    for (let depth = 0; container && depth < 8 && container !== document.body; depth++, container = container.parentElement) {
+      const text = historyText(container, false);
+      if (text) return {text};
     }
   }
   if (canExpand) {
-    const toggle = panel.find(node => node.matches('button,[role="button"],summary,a') &&
-      node.getAttribute('aria-expanded') !== 'true' && !/^hide|^collapse/i.test(label(node)));
+    const toggles = headings.map(node => node.closest('button,[role="button"],[role="tab"],summary,a'));
+    const opened = globalThis.fedexTrackerOpenedControls ??= new WeakSet();
+    const toggle = toggles.find(node => node && !opened.has(node) && node.getAttribute('aria-expanded') !== 'true' &&
+      node.getAttribute('aria-selected') !== 'true' && !/^(hide|collapse)\b/i.test(label(node)));
     if (toggle) {
+      opened.add(toggle);
       toggle.click();
-      return {clicked: true};
+      return {clicked: true, stage: 'FedEx opened Travel history, but no dated scans were readable.'};
     }
   }
+  return {stage: headings.length
+    ? 'Travel history was found, but no dated scans were readable. Check whether FedEx shows scans.'
+    : 'The tracking page loaded, but its Travel history section could not be found.'};
 }

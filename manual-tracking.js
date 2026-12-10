@@ -1,5 +1,6 @@
 // Parse text copied from the US English FedEx Travel history section.
-const dateHeading = /^(?:(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?),?\s+)?(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/i;
+const dateHeading = /^(?:(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?),?\s+)?(?:(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})|([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4}))(?:\s+(.*))?$/i;
+const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const clock = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)\b\s*(.*)$/i;
 const pad = number => String(number).padStart(2, '0');
 
@@ -8,16 +9,20 @@ export function parseTravelHistory(text) {
   let scan;
   const events = [];
   for (const part of text.split(/[\n\t]+/)) {
-    const line = part.trim().replace(/\s+/g, ' ');
+    let line = part.trim().replace(/\s+/g, ' ');
     if (!line || /^(travel history|shipment travel history|time zone|local scan time|view travel history)$/i.test(line)) continue;
     const heading = dateHeading.exec(line);
     if (heading) {
-      const [, month, day, year] = heading;
+      const [, numericMonth, numericDay, numericYear, monthName, namedDay, namedYear, trailing] = heading;
+      const month = numericMonth || months.indexOf(monthName.slice(0, 3).toLowerCase()) + 1;
+      const day = numericDay || namedDay;
+      const year = numericYear || namedYear;
       const candidate = (year.length === 2 ? '20' + year : year) + '-' + pad(month) + '-' + pad(day);
       const parsed = new Date(candidate + 'T00:00:00Z');
       date = Number.isFinite(+parsed) && parsed.toISOString().slice(0, 10) === candidate ? candidate : undefined;
       scan = undefined;
-      continue;
+      if (!trailing || !clock.test(trailing)) continue;
+      line = trailing;
     }
     // Stop carrying a date across a heading in an unsupported format.
     if (/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*,?\s+\d/i.test(line) || /^\d{1,2}[/.-]\d{1,2}[/.-]/.test(line)) {

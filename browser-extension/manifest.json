@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "FedEx Tracker Browser Capture",
+  "version": "0.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApQN2aohVfOMmfEB2pgBETphSyit9B22XzBfMmGsFQu1+/GD/ldQgNIn7r+TZeyDryjWV8t07xSmCEAHRnTJezOppAqqdjOcQ5Qt768cr8SDe7ZXNoaQPtW8KQY61FuKM+plR181WlHWPMNo0OaM2bM4qvWAUIdzZMShgOFhsyjR1jIf7m6gPOmw1mRz3lyDuuMtMrKObYhGpgKWUqdUB++UT0bAiCtbbbMzqa6pL9GVMkK2TZOG2A/CpVF6NAr//oFi5SUPxW+N6oQZDjQ1nf9oFsnLDAgNfHbl64RmRNp0o80pVDTaTQYPFZBTKiDaVXCZ8bU3wrfNWkeiUxLRuJQIDAQAB",
+  "description": "Import the visible FedEx Travel history into the FedEx Tracker dashboard.",
+  "permissions": [
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://www.fedex.com/*"
+  ],
+  "background": {
+    "service_worker": "capture.js"
+  },
+  "externally_connectable": {
+    "matches": [
+      "http://localhost/*",
+      "http://127.0.0.1/*",
+      "https://a237956e1c3c819189ce00956bb75512--3000--preview.chatgpt.site/*"
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 import Papa from 'papaparse';
 import './styles.css';
 import {parseTravelHistory} from './manual-tracking.js';
+import {captureTravelHistory} from './browser-capture.js';
 
 const icons = import.meta.glob('./icons/*.svg', {query: '?raw', import: 'default', eager: true});
 const icon = name => icons['./icons/' + name + '.svg'] || '';
@@ -160,7 +161,7 @@ async function lookup(event) {
     $('search').value = '';
     $('filter').value = '';
     render();
-    message('Open a tracking number on FedEx, then use the row arrow to paste its Travel history.');
+    message('Open a row to capture its FedEx Travel history or paste it manually.');
     return;
   }
   if (!config.live) return message('Live lookup requires a configured FedEx connection.', true);
@@ -267,11 +268,11 @@ function showDetails(row, open = true) {
   if (!manual.hidden) {
     $('manual-text').value = '';
     $('manual-message').textContent = '';
-    manual.onsubmit = event => {
-      event.preventDefault();
-      const result = parseTravelHistory($('manual-text').value);
+    const captureButton = $('capture-history');
+    const importText = text => {
+      const result = parseTravelHistory(text);
       if (!result) {
-        $('manual-message').textContent = 'No scans recognized. Copy the dated events from the US English Travel history section.';
+        $('manual-message').textContent = 'No scans recognized. Check the US English Travel history section on FedEx.';
         return;
       }
       for (const shipment of rows) {
@@ -280,6 +281,23 @@ function showDetails(row, open = true) {
       showDetails(row, false);
       $('manual-message').textContent = 'Travel history imported. Compare the timestamps below with FedEx.';
     };
+    manual.onsubmit = event => {
+      event.preventDefault();
+      importText($('manual-text').value);
+    };
+    captureButton.onclick = async () => {
+      captureButton.disabled = true;
+      $('manual-message').textContent = 'Reading Travel history from FedEx…';
+      try {
+        const text = await captureTravelHistory(row.number);
+        if ($('details').open && captureButton.onclick === handler) importText(text);
+      } catch (error) {
+        if ($('details').open && captureButton.onclick === handler) $('manual-message').textContent = error.message;
+      } finally {
+        captureButton.disabled = false;
+      }
+    };
+    const handler = captureButton.onclick;
   }
   if (open) $('details').showModal();
 }

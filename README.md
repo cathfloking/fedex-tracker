@@ -31,3 +31,13 @@ Use one row per prescription and tracking number, with up to 1,000 shipment rows
 Import a spreadsheet and choose **Prepare manual tracking**. Open the tracking number on FedEx, expand **Travel history**, and copy the dated scans. Open the row's tracking details in the tracker, paste the text, and choose **Import scans**. Compare the resulting timestamps against FedEx. The app shares the imported scans across prescription rows with the same tracking number.
 
 The importer expects US English date headings (for example, `Monday, 12/7/26`) and AM/PM times. It preserves the displayed scan times without assigning a time-zone offset. Copy travel history only. Pasted text is processed in the browser and the session clears on reload, so export your results before closing the app.
+
+## Capture FedEx travel history with Chrome or Edge
+
+1. Download and unzip this branch's source.
+2. Open `chrome://extensions` or `edge://extensions`. Turn on **Developer mode**, select **Load unpacked**, and choose the extracted `browser-extension` folder.
+3. Reload the tracker preview (or open the app on `http://localhost:3000`). Import a spreadsheet and select **Prepare manual tracking**.
+4. Open a shipment's details and click **Capture from FedEx**. The extension opens the public tracking page in a visible tab, expands Travel history if needed, and returns the visible dated scans for that tracking number.
+5. Review the imported timestamps and export the report. If FedEx needs interaction or its page layout prevents capture, the FedEx tab stays open and the paste workflow remains available.
+
+The extension uses Chrome or Edge's tab scripting permission for `www.fedex.com`. Capture starts only upon request from the tracker preview or the local app on port 3000. The extension receives the tracking number, with scan history returned locally to the dashboard. To use another dashboard origin, update both `externally_connectable.matches` in `browser-extension/manifest.json` and `dashboardOrigins` in `browser-extension/capture.js`.

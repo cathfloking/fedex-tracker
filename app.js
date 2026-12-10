@@ -16,6 +16,7 @@ const maxRows = 1000;
 let sheets = [];
 let rows = [];
 let busy = false;
+let stopBatch = false;
 let view = 'sample';
 let config = {};
 const sampleRows = [
@@ -48,10 +49,14 @@ function setBusy(value) {
   busy = value;
   for (const id of ['choose', 'sample', 'lookup', 'live-lookup', 'sheet', 'header-row', 'rx-column', 'tracking-column', 'export']) $(id).disabled = value;
   if (!value) $('export').disabled = !rows.length;
+  $('capture-batch').disabled = value || !pendingNumbers().length;
+  $('capture-history').disabled = value;
+  $('manual-import').disabled = value;
 }
 
 function showSample() {
   view = 'sample';
+  captureStatus('');
   rows = sampleRows.map(([rx, number, group, received, delivered]) => ({
     rx, number, group, status: group === 'Review' ? 'Label created' : group, received, delivered,
     events: [
@@ -158,10 +163,11 @@ async function lookup(event) {
         : trackingPattern.test(number) ? 'Awaiting scan history' : 'Invalid tracking number'};
     });
     view = 'manual';
+    captureStatus('');
     $('search').value = '';
     $('filter').value = '';
     render();
-    message('Open a row to capture its FedEx Travel history or paste it manually.');
+    message('Capture all pending shipments below, or open a row to capture one shipment.');
     return;
   }
   if (!config.live) return message('Live lookup requires a configured FedEx connection.', true);
@@ -200,6 +206,7 @@ async function lookup(event) {
       return {...row, ...result};
     });
     view = config.sandbox ? 'sandbox' : 'live';
+    captureStatus('');
     $('search').value = '';
     $('filter').value = '';
     render();
@@ -225,6 +232,54 @@ function fedexLink(number) {
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   return link;
+}
+
+function pendingNumbers() {
+  return [...new Set(rows.filter(row => row.rx && trackingPattern.test(row.number) && !row.events?.length)
+    .map(row => row.number))];
+}
+
+function captureStatus(text, error = false) {
+  const status = $('capture-status');
+  status.hidden = !text;
+  status.textContent = text;
+  status.classList.toggle('error', error);
+}
+
+function applyScans(number, text) {
+  const result = parseTravelHistory(text);
+  if (!result) throw new Error('No dated scans recognized in the FedEx Travel history.');
+  for (const shipment of rows) {
+    if (shipment.rx && shipment.number === number) Object.assign(shipment, result);
+  }
+  render();
+  return result.events.length;
+}
+
+async function captureBatch() {
+  if (busy || view !== 'manual') return;
+  const numbers = pendingNumbers();
+  if (!numbers.length) return;
+  stopBatch = false;
+  setBusy(true);
+  $('stop-batch').hidden = false;
+  $('stop-batch').disabled = false;
+  let completed = 0;
+  try {
+    for (const number of numbers) {
+      if (stopBatch) break;
+      captureStatus(`Capturing tracking number ${completed + 1} of ${numbers.length} in the background…`);
+      applyScans(number, await captureTravelHistory(number));
+      completed++;
+    }
+    const summary = `${completed} of ${numbers.length} tracking numbers captured. Results are ready to export.`;
+    captureStatus((stopBatch && completed < numbers.length ? 'Batch stopped. ' : '') + summary);
+  } catch (error) {
+    captureStatus(`Batch paused at ${numbers[completed]} after capturing ${completed} of ${numbers.length}. ${error.message}`, true);
+  } finally {
+    $('stop-batch').hidden = true;
+    setBusy(false);
+  }
 }
 
 function showDetails(row, open = true) {
@@ -267,37 +322,55 @@ function showDetails(row, open = true) {
   manual.hidden = view !== 'manual' || !row.rx || !trackingPattern.test(row.number);
   if (!manual.hidden) {
     $('manual-text').value = '';
-    $('manual-message').textContent = '';
+    $('manual-message').textContent = row.events?.length
+      ? 'Scans are already in Shipment results. Click Done to return.'
+      : '';
+    const notice = $('manual-message');
+    notice.className = row.events?.length ? 'capture-confirmation' : '';
     const captureButton = $('capture-history');
+    captureButton.disabled = busy;
+    $('manual-import').disabled = busy;
     const importText = text => {
-      const result = parseTravelHistory(text);
-      if (!result) {
-        $('manual-message').textContent = 'No scans recognized. Check the US English Travel history section on FedEx.';
-        return;
+      const count = applyScans(row.number, text);
+      const confirmation = `Added ${count} ${count === 1 ? 'scan' : 'scans'} to Shipment results for ${row.number}.`;
+      captureStatus(confirmation + ' Export CSV to keep a copy.');
+      if ($('details').open && captureButton.onclick === capture) {
+        showDetails(row, false);
+        notice.textContent = confirmation + ' Click Done to return.';
+        notice.className = 'capture-confirmation';
       }
-      for (const shipment of rows) {
-        if (shipment.rx && shipment.number === row.number) Object.assign(shipment, result);
+    };
+    const showError = error => {
+      captureStatus(error.message, true);
+      if ($('details').open && captureButton.onclick === capture) {
+        notice.textContent = error.message;
+        notice.className = 'capture-error';
       }
-      showDetails(row, false);
-      $('manual-message').textContent = 'Travel history imported. Compare the timestamps below with FedEx.';
     };
     manual.onsubmit = event => {
       event.preventDefault();
-      importText($('manual-text').value);
-    };
-    captureButton.onclick = async () => {
-      captureButton.disabled = true;
-      $('manual-message').textContent = 'Reading Travel history from FedEx…';
+      if (busy) return;
       try {
-        const text = await captureTravelHistory(row.number);
-        if ($('details').open && captureButton.onclick === handler) importText(text);
+        importText($('manual-text').value);
       } catch (error) {
-        if ($('details').open && captureButton.onclick === handler) $('manual-message').textContent = error.message;
-      } finally {
-        captureButton.disabled = false;
+        showError(error);
       }
     };
-    const handler = captureButton.onclick;
+    async function capture() {
+      if (busy) return;
+      setBusy(true);
+      notice.className = '';
+      notice.textContent = 'Capturing FedEx Travel history in the background…';
+      captureStatus(notice.textContent);
+      try {
+        importText(await captureTravelHistory(row.number));
+      } catch (error) {
+        showError(error);
+      } finally {
+        setBusy(false);
+      }
+    }
+    captureButton.onclick = capture;
   }
   if (open) $('details').showModal();
 }
@@ -341,6 +414,8 @@ function renderRows() {
 }
 
 function render() {
+  $('capture-batch').hidden = view !== 'manual';
+  $('capture-batch').disabled = busy || !pendingNumbers().length;
   $('result-description').textContent = {
     sample: 'Sample shipment data', manual: 'Tracking from pasted FedEx travel history', sandbox: 'FedEx sandbox results', live: 'Live FedEx tracking results',
   }[view];
@@ -390,7 +465,12 @@ for (const name of ['dragover', 'dragleave', 'drop']) {
   });
 }
 $('mapping').addEventListener('submit', lookup);
-$('details').addEventListener('close', render);
+$('capture-batch').addEventListener('click', captureBatch);
+$('stop-batch').addEventListener('click', () => {
+  stopBatch = true;
+  $('stop-batch').disabled = true;
+  captureStatus('Stopping after the current tracking number…');
+});
 $('sheet').addEventListener('change', mapColumns);
 $('header-row').addEventListener('input', mapColumns);
 $('search').addEventListener('input', renderRows);

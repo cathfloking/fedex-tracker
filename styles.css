@@ -101,3 +101,9 @@ dialog::backdrop{background:#12293480}
 #manual-entry textarea{width:100%;resize:vertical;font:inherit;border:1px solid var(--line);border-radius:9px;padding:8px 10px;color:inherit}
 #manual-entry button{justify-self:start}
 #manual-message:empty{display:none}
+.result-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.capture-status{margin:0 0 12px}
+.capture-confirmation,.capture-error{padding:9px 11px;border-radius:9px}
+.capture-confirmation{background:#e5f6ec;color:#1a714a}
+.capture-error{background:#fff1df;color:#854100}
+.dialog-footer{display:flex;justify-content:flex-end;margin-top:15px}

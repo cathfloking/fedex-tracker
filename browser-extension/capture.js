@@ -6,7 +6,7 @@ const dashboardOrigins = new Set([
 let capturing = false;
 
 chrome.runtime.onMessageExternal.addListener((request, sender, reply) => {
-  if (!dashboardOrigins.has(sender.origin) || sender.frameId !== 0 || request?.action !== 'capture') return;
+  if (!dashboardOrigins.has(sender.origin) || sender.frameId !== 0 || request?.action !== 'capture-background') return;
   if (!/^\d{12,22}$/.test(request.number) || typeof request.number !== 'string') {
     reply({error: 'The tracking number is invalid.'});
     return;
@@ -16,34 +16,36 @@ chrome.runtime.onMessageExternal.addListener((request, sender, reply) => {
     return;
   }
   capturing = true;
-  capture(request.number, sender.tab?.id).then(
-    text => reply({text}),
-    error => reply({error: error.message}),
-  ).finally(() => { capturing = false; });
+  capture(request.number).then(
+    text => { capturing = false; reply({text}); },
+    error => { capturing = false; reply({error: error.message}); },
+  );
   return true;
 });
 
-async function capture(number, dashboardTab) {
-  const tab = await chrome.tabs.create({url: 'https://www.fedex.com/fedextrack/?trknbr=' + number, active: true});
+async function capture(number) {
+  const tab = await chrome.tabs.create({url: 'https://www.fedex.com/fedextrack/?trknbr=' + number, active: false});
   const deadline = Date.now() + 40000;
   let clickedAt = 0;
   let stage = 'FedEx did not finish loading the tracking page.';
-  try {
-    while (Date.now() < deadline) {
-      await new Promise(resolve => setTimeout(resolve, 650));
-      if (!await chrome.tabs.get(tab.id).catch(() => null)) throw new Error('The FedEx tab was closed.');
-      const executions = await chrome.scripting.executeScript({
-        target: {tabId: tab.id}, func: readTravelHistory, args: [number, Date.now() - clickedAt > 4000],
-      }).catch(() => []);
-      const result = executions[0]?.result;
-      if (result?.clicked) clickedAt = Date.now();
-      if (result?.text) return result.text;
-      if (result?.stage) stage = result.stage;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 650));
+    if (!await chrome.tabs.get(tab.id).catch(() => null)) throw new Error('The FedEx tab was closed.');
+    const executions = await chrome.scripting.executeScript({
+      target: {tabId: tab.id}, func: readTravelHistory, args: [number, Date.now() - clickedAt > 4000],
+    }).catch(() => []);
+    const result = executions[0]?.result;
+    if (result?.clicked) clickedAt = Date.now();
+    if (result?.text) {
+      // Leave the tab open if the user switched to it during capture.
+      if (!(await chrome.tabs.get(tab.id).catch(() => null))?.active) {
+        await chrome.tabs.remove(tab.id).catch(() => {});
+      }
+      return result.text;
     }
-    throw new Error(stage + ' The FedEx tab is still open for review.');
-  } finally {
-    if (dashboardTab !== undefined) await chrome.tabs.update(dashboardTab, {active: true}).catch(() => {});
+    if (result?.stage) stage = result.stage;
   }
+  throw new Error(stage + ' The FedEx tab is still open for review.');
 }
 
 // Read the rendered history in the tab opened for this tracking number.

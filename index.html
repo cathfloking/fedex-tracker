@@ -39,7 +39,12 @@
       <p id="message" class="message" role="status" hidden></p>
     </section>
     <section aria-labelledby="results-heading" class="results">
-      <div class="result-head"><div><h2 id="results-heading">Shipment results</h2><p id="result-description">Sample shipment data</p></div><button id="export" class="secondary"><span data-icon="download"></span> Export CSV</button></div>
+      <div class="result-head"><div><h2 id="results-heading">Shipment results</h2><p id="result-description">Sample shipment data</p></div><div class="result-actions">
+        <button id="capture-batch" class="primary" hidden>Capture pending shipments</button>
+        <button id="stop-batch" class="secondary" hidden>Stop after current</button>
+        <button id="export" class="secondary"><span data-icon="download"></span> Export CSV</button>
+      </div></div>
+      <p id="capture-status" class="message capture-status" role="status" hidden></p>
       <div class="metrics" id="metrics"></div>
       <div class="card data-card">
         <div class="filters"><label class="search"><span data-icon="search"></span><input type="search" id="search" aria-label="Search shipments" placeholder="Search prescription or tracking number"></label>
@@ -52,11 +57,11 @@
   </main>
   <dialog id="details"><div class="dialog-head"><div><h2>Tracking details</h2><p id="detail-id"></p></div><form method="dialog"><button class="secondary" aria-label="Close details"><span data-icon="x"></span></button></form></div><form id="manual-entry" hidden>
     <button id="capture-history" type="button" class="primary">Capture from FedEx</button>
+    <p id="manual-message" role="status"></p>
     <label for="manual-text">Paste FedEx Travel history</label>
     <textarea id="manual-text" rows="5" maxlength="50000" required placeholder="Copy the dated scans from FedEx’s Travel history section."></textarea>
-    <button class="primary">Import scans</button>
-    <p id="manual-message" role="status"></p>
-  </form><div id="detail-body"></div></dialog>
+    <button class="secondary" id="manual-import">Import scans</button>
+  </form><div id="detail-body"></div><form method="dialog" class="dialog-footer"><button class="secondary">Done</button></form></dialog>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

@@ -37,7 +37,7 @@ The importer expects US English date headings (for example, `Monday, 12/7/26`) a
 1. Download and unzip this branch's source.
 2. Open `chrome://extensions` or `edge://extensions`. Turn on **Developer mode**, select **Load unpacked**, and choose the extracted `browser-extension` folder.
 3. Reload the tracker preview (or open the app on `http://localhost:3000`). Import a spreadsheet and select **Prepare manual tracking**.
-4. Open a shipment's details and click **Capture from FedEx**. The extension opens the public tracking page in a background tab, expands Travel history if needed, and returns the visible dated scans for that tracking number. Imported scans are immediately added to Shipment results. **Done** closes the details.
+4. Open a shipment's details and click **Capture from FedEx**. The extension opens the public tracking page in a background tab, clicks **View more details** if needed, and expands **Travel History**, and returns the visible dated scans for that tracking number. Imported scans are immediately added to Shipment results. **Done** closes the details.
 5. Use **Capture pending shipments** to check each remaining unique tracking number in order. The tracker reports progress and pauses on the first error. **Stop after current** finishes the current shipment and leaves remaining shipments pending.
 6. Review the imported timestamps and export the report before refreshing or closing the tracker. If FedEx needs interaction or its page layout prevents capture, the FedEx tab stays open and the paste workflow remains available.
 

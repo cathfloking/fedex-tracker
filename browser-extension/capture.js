@@ -76,7 +76,8 @@ function readTravelHistory(number, canExpand) {
       if (node.shadowRoot) roots.push(node.shadowRoot);
     }
   }
-  const selectors = 'h1,h2,h3,h4,h5,h6,[role="heading"],button,[role="button"],[role="tab"],summary,a,span';
+  const controls = 'button,[role="button"],[role="tab"],summary,a';
+  const selectors = 'h1,h2,h3,h4,h5,h6,[role="heading"],span,' + controls;
   const headings = roots.flatMap(root => [...root.querySelectorAll(selectors)])
     .filter(node => node.getClientRects().length && headingText.test(label(node)));
 
@@ -93,7 +94,7 @@ function readTravelHistory(number, canExpand) {
   for (const heading of headings) {
     const control = heading.getAttribute('aria-controls');
     const controlled = control && heading.getRootNode().getElementById(control);
-    if (controlled) {
+    if (controlled?.getClientRects().length) {
       const text = historyText(controlled, true);
       if (text) return {text};
     }
@@ -103,17 +104,29 @@ function readTravelHistory(number, canExpand) {
       if (text) return {text};
     }
   }
+  const opened = globalThis.fedexTrackerOpenedControls ??= new WeakSet();
+  const canOpen = node => node && node.getClientRects().length && !opened.has(node) &&
+    !node.matches(':disabled,[aria-disabled="true"]') && node.getAttribute('aria-expanded') !== 'true' &&
+    node.getAttribute('aria-selected') !== 'true';
+
+  const moreDetails = roots.flatMap(root => [...root.querySelectorAll(controls)])
+    .find(node => /^view more details$/i.test(label(node)) && canOpen(node));
+
   if (canExpand) {
-    const toggles = headings.map(node => node.closest('button,[role="button"],[role="tab"],summary,a'));
-    const opened = globalThis.fedexTrackerOpenedControls ??= new WeakSet();
-    const toggle = toggles.find(node => node && !opened.has(node) && node.getAttribute('aria-expanded') !== 'true' &&
-      node.getAttribute('aria-selected') !== 'true' && !/^(hide|collapse)\b/i.test(label(node)));
-    if (toggle) {
-      opened.add(toggle);
-      toggle.click();
-      return {clicked: true, stage: 'FedEx opened Travel history, but no dated scans were readable.'};
+    const historyToggle = headings.map(node => node.closest(controls))
+      .find(node => canOpen(node) && !/^(hide|collapse)\b/i.test(label(node)));
+    if (historyToggle) {
+      opened.add(historyToggle);
+      historyToggle.click();
+      return {clicked: true, stage: 'FedEx opened Travel History, but no dated scans were readable.'};
+    }
+    if (moreDetails) {
+      opened.add(moreDetails);
+      moreDetails.click();
+      return {clicked: true, stage: 'FedEx shipment details opened. Waiting for Travel History.'};
     }
   }
+  if (moreDetails) return {stage: 'FedEx showed View more details, but Travel History is still loading.'};
   return {stage: headings.length
     ? 'Travel history was found, but no dated scans were readable. Check whether FedEx shows scans.'
     : 'The tracking page loaded, but its Travel history section could not be found.'};

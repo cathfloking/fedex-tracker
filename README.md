@@ -54,3 +54,5 @@ The table and CSV show both counts. The shipment details and CSV show the start 
 FedEx may show an older tracking ID summary with a ship date and delivery timestamp in place of Travel History. The tracker imports the dates shown by FedEx and uses them for transit calculations. It leaves the acceptance scan blank when the summary does not provide one. The extension closes the FedEx tab it opened after a successful capture and leaves it open if capture fails.
 
 When FedEx explicitly reports that it cannot find a tracking number, the tracker marks all matching rows **Tracking number not found** under **Needs review**, then continues the batch. Shipment dates remain blank and the CSV includes a note to check the number with the shipper.
+
+A tracking cell can contain multiple numbers separated by commas, semicolons, pipes, or line breaks. Whitespace-separated lists also work when each item is a full tracking number. The tracker expands a split fill into adjacent shipment rows with the same prescription number and checks each distinct tracking number once. The CSV includes one row per shipment.

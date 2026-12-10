@@ -41,11 +41,20 @@ function element(tag, content, className) {
   return node;
 }
 
-function message(text, error = false) {
-  const node = $('message');
+function updateNotice(node, text, error = false) {
+  const changed = node.textContent !== text;
   node.hidden = !text;
   node.textContent = text;
   node.classList.toggle('error', error);
+  if (changed && text && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    node.getAnimations().forEach(animation => animation.cancel());
+    node.animate([{opacity: 0.55, transform: 'translateY(3px)'}, {opacity: 1, transform: 'none'}],
+      {duration: 180, easing: 'ease-out'});
+  }
+}
+
+function message(text, error = false) {
+  updateNotice($('message'), text, error);
 }
 
 function setBusy(value) {
@@ -148,6 +157,15 @@ function mapColumns() {
   }
 }
 
+function trackingNumbersInCell(value) {
+  const normalize = part => part.trim().replace(/[\s-]+/g, '');
+  const parts = String(value ?? '').split(/[,;|\r\n]+/).flatMap(part => {
+    const tokens = part.trim().split(/\s+/).map(normalize);
+    return tokens.every(number => trackingPattern.test(number)) ? tokens : [normalize(part)];
+  }).filter(Boolean);
+  return parts.length ? [...new Set(parts)] : [''];
+}
+
 async function lookup(event) {
   event.preventDefault();
   if (busy) return;
@@ -158,10 +176,11 @@ async function lookup(event) {
   const records = data.slice(headerIndex() + 1).filter(row => row.some(value => String(value ?? '').trim()));
   if (!records.length) return message('No shipment rows were found below the selected header.', true);
   if (tooManyRows || records.length > maxRows) return message('Use a worksheet with up to 1,000 shipment rows.', true);
-  const shipments = records.map(row => ({
-    rx: String(row[rxColumn] ?? '').trim(),
-    number: String(row[trackingColumn] ?? '').trim().replace(/[\s-]+/g, ''),
-  }));
+  const shipments = records.flatMap(row => {
+    const rx = String(row[rxColumn] ?? '').trim();
+    const numbers = trackingNumbersInCell(row[trackingColumn]);
+    return numbers.map(number => ({rx, number, splitFill: numbers.length > 1}));
+  });
   if (event.submitter?.id !== 'live-lookup') {
     rows = shipments.map(row => ({
       ...row, group: 'Review', status: !row.rx ? 'Missing prescription number'
@@ -172,7 +191,10 @@ async function lookup(event) {
     $('search').value = '';
     $('filter').value = '';
     render();
-    message('Capture all pending shipments below, or open a row to capture one shipment.');
+    const extra = shipments.length - records.length;
+    message(extra
+      ? `Prepared ${shipments.length} shipment rows from ${records.length} spreadsheet rows. Split fills are listed separately.`
+      : 'Capture all pending shipments below, or open a row to capture one shipment.');
     return;
   }
   if (!config.live) return message('Live lookup requires a configured FedEx connection.', true);
@@ -248,10 +270,7 @@ function pendingNumbers() {
 }
 
 function captureStatus(text, error = false) {
-  const status = $('capture-status');
-  status.hidden = !text;
-  status.textContent = text;
-  status.classList.toggle('error', error);
+  updateNotice($('capture-status'), text, error);
 }
 
 function applyCapture(number, {text, notFound}) {
@@ -274,7 +293,7 @@ function applyCapture(number, {text, notFound}) {
     Object.assign(shipment, {archive: false, notFound: false}, result);
     if (!shipment.rx && !result.notFound) Object.assign(shipment, {status: 'Missing prescription number', group: 'Review'});
   }
-  render();
+  render(number);
   return result;
 }
 
@@ -374,14 +393,14 @@ function showDetails(row, open = true) {
       captureStatus(confirmation + ' Export CSV to keep a copy.');
       if ($('details').open && captureButton.onclick === capture) {
         showDetails(row, false);
-        notice.textContent = confirmation + ' Click Done to return.';
+        updateNotice(notice, confirmation + ' Click Done to return.');
         notice.className = result.notFound ? 'capture-error' : 'capture-confirmation';
       }
     };
     const showError = error => {
       captureStatus(error.message, true);
       if ($('details').open && captureButton.onclick === capture) {
-        notice.textContent = error.message;
+        updateNotice(notice, error.message);
         notice.className = 'capture-error';
       }
     };
@@ -398,7 +417,7 @@ function showDetails(row, open = true) {
       if (busy || hasCapture(row)) return;
       setBusy(true);
       notice.className = '';
-      notice.textContent = 'Capturing FedEx tracking details in the background…';
+      updateNotice(notice, 'Capturing FedEx tracking details in the background…');
       captureStatus(notice.textContent);
       try {
         importResult(await captureTravelHistory(row.number));
@@ -413,7 +432,7 @@ function showDetails(row, open = true) {
   if (open) $('details').showModal();
 }
 
-function renderRows() {
+function renderRows(updatedNumber) {
   const query = $('search').value.trim().toLowerCase();
   const filter = $('filter').value;
   const visible = rows.filter(row => (!filter || row.group === filter) && (row.rx.toLowerCase().includes(query) || row.number.includes(query)));
@@ -421,6 +440,7 @@ function renderRows() {
   body.replaceChildren();
   for (const row of visible) {
     const tr = element('tr');
+    if (updatedNumber === row.number) tr.classList.add('capture-updated');
     const duration = transitDays(row);
     for (const content of [
       row.rx || '—',
@@ -438,7 +458,8 @@ function renderRows() {
     const td = element('td');
     const detail = element('button', '', 'secondary detail-button');
     detail.innerHTML = icon('chevron-right');
-    detail.setAttribute('aria-label', 'Tracking details for ' + (row.rx || row.number || 'this row'));
+    detail.setAttribute('aria-label', 'Tracking details for ' + (row.rx || row.number || 'this row') +
+      (row.splitFill && row.rx && row.number ? ' · ' + row.number : ''));
     detail.addEventListener('click', () => showDetails(row));
     td.append(detail);
     tr.append(td);
@@ -457,7 +478,7 @@ function renderRows() {
     (duplicates ? ` · ${unique} unique tracking ${unique === 1 ? 'number' : 'numbers'} · ${duplicates} duplicate ${duplicates === 1 ? 'row shares' : 'rows share'} results` : '');
 }
 
-function render() {
+function render(updatedNumber) {
   $('capture-batch').hidden = view !== 'manual';
   $('capture-batch').disabled = busy || !pendingNumbers().length;
   $('result-description').textContent = {
@@ -479,7 +500,7 @@ function render() {
     card.append(tile, label);
     return card;
   }));
-  renderRows();
+  renderRows(updatedNumber);
 }
 
 function exportCsv() {

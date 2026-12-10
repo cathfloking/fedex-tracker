@@ -3,6 +3,7 @@ import './styles.css';
 import {parseTravelHistory} from './manual-tracking.js';
 import {captureTravelHistory} from './browser-capture.js';
 import {transitDays} from './transit-days.js';
+import {parseArchivedTracking} from './archived-tracking.js';
 
 const icons = import.meta.glob('./icons/*.svg', {query: '?raw', import: 'default', eager: true});
 const icon = name => icons['./icons/' + name + '.svg'] || '';
@@ -52,7 +53,7 @@ function setBusy(value) {
   for (const id of ['choose', 'sample', 'lookup', 'live-lookup', 'sheet', 'header-row', 'rx-column', 'tracking-column', 'export']) $(id).disabled = value;
   if (!value) $('export').disabled = !rows.length;
   $('capture-batch').disabled = value || !pendingNumbers().length;
-  $('capture-history').disabled = value || Boolean(detailRow?.events?.length);
+  $('capture-history').disabled = value || hasCapture(detailRow);
   $('manual-import').disabled = value;
 }
 
@@ -238,8 +239,12 @@ function uniqueNumbers(shipments) {
   return [...new Set(shipments.map(row => row.number).filter(number => trackingPattern.test(number)))];
 }
 
+function hasCapture(row) {
+  return Boolean(row?.archive || row?.events?.length);
+}
+
 function pendingNumbers() {
-  return uniqueNumbers(rows.filter(row => !row.events?.length));
+  return uniqueNumbers(rows.filter(row => !hasCapture(row)));
 }
 
 function captureStatus(text, error = false) {
@@ -250,15 +255,15 @@ function captureStatus(text, error = false) {
 }
 
 function applyScans(number, text) {
-  const result = parseTravelHistory(text);
-  if (!result) throw new Error('No dated scans recognized in the FedEx Travel history.');
+  const result = parseArchivedTracking(text, number) || parseTravelHistory(text);
+  if (!result) throw new Error('No dated scans or matching older shipment summary recognized.');
   for (const shipment of rows) {
     if (shipment.number !== number) continue;
-    Object.assign(shipment, result);
+    Object.assign(shipment, {archive: false}, result);
     if (!shipment.rx) Object.assign(shipment, {status: 'Missing prescription number', group: 'Review'});
   }
   render();
-  return result.events.length;
+  return result;
 }
 
 async function captureBatch() {
@@ -323,7 +328,7 @@ function showDetails(row, open = true) {
     }
     body.append(list);
   } else {
-    body.append(element('p', 'No scan events available.'));
+    body.append(element('p', row.archive ? 'FedEx only provided shipment summary dates.' : 'No scan events available.'));
   }
   if (['live', 'manual'].includes(view) && trackingPattern.test(row.number)) {
     const link = fedexLink(row.number);
@@ -334,17 +339,20 @@ function showDetails(row, open = true) {
   manual.hidden = view !== 'manual' || !trackingPattern.test(row.number);
   if (!manual.hidden) {
     $('manual-text').value = '';
-    $('manual-message').textContent = row.events?.length
-      ? 'Scans are already in Shipment results. Click Done to return.'
+    $('manual-message').textContent = hasCapture(row)
+      ? 'Tracking details are already in Shipment results. Click Done to return.'
       : '';
     const notice = $('manual-message');
-    notice.className = row.events?.length ? 'capture-confirmation' : '';
+    notice.className = hasCapture(row) ? 'capture-confirmation' : '';
     const captureButton = $('capture-history');
-    captureButton.disabled = busy || Boolean(row.events?.length);
+    captureButton.disabled = busy || hasCapture(row);
     $('manual-import').disabled = busy;
     const importText = text => {
-      const count = applyScans(row.number, text);
-      const confirmation = `Added ${count} ${count === 1 ? 'scan' : 'scans'} to Shipment results for ${row.number}.`;
+      const result = applyScans(row.number, text);
+      const count = result.events.length;
+      const confirmation = result.archive
+        ? `Added the older FedEx shipment summary to Shipment results for ${row.number}.`
+        : `Added ${count} ${count === 1 ? 'scan' : 'scans'} to Shipment results for ${row.number}.`;
       captureStatus(confirmation + ' Export CSV to keep a copy.');
       if ($('details').open && captureButton.onclick === capture) {
         showDetails(row, false);
@@ -369,10 +377,10 @@ function showDetails(row, open = true) {
       }
     };
     async function capture() {
-      if (busy || row.events?.length) return;
+      if (busy || hasCapture(row)) return;
       setBusy(true);
       notice.className = '';
-      notice.textContent = 'Capturing FedEx Travel history in the background…';
+      notice.textContent = 'Capturing FedEx tracking details in the background…';
       captureStatus(notice.textContent);
       try {
         importText(await captureTravelHistory(row.number));

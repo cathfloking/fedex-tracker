@@ -50,3 +50,5 @@ Each unique tracking number is checked once per import workflow. Spaces and hyph
 Transit days run from FedEx's actual ship date, or the first acceptance scan when no ship date is available, through carrier-reported delivery. The app counts calendar date changes using the dates displayed by FedEx. The ship date is day zero. Business days count Monday through Friday and include Saturday when delivery occurs that day. Holidays follow the weekday rule. For example, Thursday to Saturday delivery is two calendar days and two business days, while Friday to Monday is three calendar days and one business day.
 
 The table and CSV show both counts. The shipment details and CSV show the start date source. Counts are blank until both dates are available and chronological.
+
+FedEx may show an older tracking ID summary with a ship date and delivery timestamp in place of Travel History. The tracker imports the dates shown by FedEx and uses them for transit calculations. It leaves the acceptance scan blank when the summary does not provide one. The extension closes the FedEx tab it opened after a successful capture and leaves it open if capture fails.

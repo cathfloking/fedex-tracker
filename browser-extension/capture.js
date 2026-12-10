@@ -37,10 +37,7 @@ async function capture(number) {
     const result = executions[0]?.result;
     if (result?.clicked) clickedAt = Date.now();
     if (result?.text) {
-      // Leave the tab open if the user switched to it during capture.
-      if (!(await chrome.tabs.get(tab.id).catch(() => null))?.active) {
-        await chrome.tabs.remove(tab.id).catch(() => {});
-      }
+      await chrome.tabs.remove(tab.id).catch(() => {});
       return result.text;
     }
     if (result?.stage) stage = result.stage;
@@ -63,6 +60,27 @@ function readTravelHistory(number, canExpand) {
   const visibleText = document.body?.innerText || '';
   if (!identifiers.length && !new RegExp('(?:^|[^0-9])' + number + '(?:$|[^0-9])').test(visibleText)) {
     return {stage: 'The requested tracking number could not be verified on the FedEx page.'};
+  }
+
+  if (/\bolder tracking ID\b/i.test(visibleText)) {
+    const lines = visibleText.split(/[\n\t]/).map(line => line.trim()).filter(Boolean);
+    const fields = /^(tracking id|delivered|delivery status|ship date|service|from|to|special handling)(?:\s*:\s*|\s+|$)(.*)$/i;
+    const summary = new Map();
+    for (let index = 0; index < lines.length; index++) {
+      const match = fields.exec(lines[index]);
+      if (!match) continue;
+      const label = match[1].toLowerCase();
+      if (summary.has(label)) continue;
+      const value = match[2] || lines[++index];
+      if (value && value.length < 300) summary.set(label, value);
+    }
+    if (summary.get('tracking id')?.replace(/[\s-]/g, '') !== number) {
+      return {stage: 'The older FedEx summary did not show the requested tracking number.'};
+    }
+    if (!['ship date', 'delivered'].some(key => /\d{1,2}\/\d{1,2}\/\d{4}/.test(summary.get(key) || ''))) {
+      return {stage: 'The older FedEx summary did not show a readable ship or delivery date.'};
+    }
+    return {text: ['FedEx older tracking ID summary', ...[...summary].map(([label, value]) => label + ': ' + value)].join('\n')};
   }
 
   const headingText = /^(?:(?:view|show|hide|expand|collapse|see)\s+)?(?:shipment\s+)?(?:travel history|tracking history|shipment progress)(?:\s+details)?$/i;

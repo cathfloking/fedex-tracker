@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f3f8f8">
+  <meta name="description" content="Track prescription shipments, review FedEx delivery details, and export shipment reports.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="FedEx Tracker">
+  <meta property="og:description" content="Automated Rx delivery tracking and shipment reporting.">
+  <meta property="og:url" content="https://rx-shipment-tracker.adaptablewalrus6.chatgpt.site/">
+  <meta property="og:image" content="https://rx-shipment-tracker.adaptablewalrus6.chatgpt.site/fedex-tracker-social.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="FedEx Tracker — Automated Rx Delivery Tracking">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://rx-shipment-tracker.adaptablewalrus6.chatgpt.site/fedex-tracker-social.png">
+  <script src="/theme.js"></script>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <title>FedEx Tracker | Prescription Shipments</title>
+</head>
+<body>
+  <header class="top"><div class="shell top-inner">
+    <div class="brand"><span class="brand-icon" data-icon="package-check"></span><div><strong>FedEx Tracker</strong><small>Prescription Shipments</small></div></div>
+    <div class="top-actions">
+      <div class="theme-options" role="group" aria-label="Color theme">
+        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+        <button type="button" data-theme-choice="auto" aria-pressed="true">Auto</button>
+      </div>
+      <span id="connection" class="connection">Checking connection…</span>
+    </div>
+  </div></header>
+  <main class="shell">
+    <section class="intro">
+      <span class="eyebrow"><span data-icon="truck"></span> PHARMACY OPERATIONS</span>
+      <h1>Shipment tracking</h1>
+      <p>Track prescription shipments from FedEx acceptance to delivery.</p>
+      <p class="extension-download" id="extension-download" hidden><a href="/rx-tracker-extension.zip" download>Download the Chrome or Edge extension</a></p>
+    </section>
+    <section class="card import" aria-labelledby="import-heading">
+      <div class="section-head"><span class="tile" data-icon="file-spreadsheet"></span><div><h2 id="import-heading">Import spreadsheet</h2><p>Upload a spreadsheet with prescription and FedEx tracking numbers.</p></div></div>
+      <div class="drop" id="drop">
+        <span class="upload-icon" data-icon="cloud-upload"></span>
+        <strong>Drag and drop your spreadsheet</strong>
+        <small>Excel (.xlsx) or CSV · up to 5 MB</small>
+        <button id="choose" class="primary"><span data-icon="upload"></span> Choose file</button>
+        <input id="file" type="file" accept=".xlsx,.csv" hidden>
+      </div>
+      <div class="import-footer"><span data-icon="info"></span><span>Include prescription and FedEx tracking numbers.</span></div>
+      <form id="mapping" hidden>
+        <h3 id="filename"></h3>
+        <label>Worksheet <select id="sheet"></select></label>
+        <label>Header row <input type="number" id="header-row" min="1" max="100" value="1" required></label>
+        <label>Prescription number <select id="rx-column" required></select></label>
+        <label>Tracking number <select id="tracking-column" required></select></label>
+        <button class="primary" id="lookup">Prepare manual tracking</button>
+        <button class="secondary" id="live-lookup" hidden>Check with FedEx API</button>
+      </form>
+      <p id="message" class="message" role="status" hidden></p>
+    </section>
+    <section id="results" aria-labelledby="results-heading" class="results" hidden>
+      <div class="result-head"><div><h2 id="results-heading">Shipment results</h2><p id="result-description"></p></div><div class="result-actions">
+        <button id="capture-batch" class="primary" hidden>Capture pending shipments</button>
+        <button id="stop-batch" class="secondary" hidden>Stop after current</button>
+        <button id="export" class="secondary"><span data-icon="download"></span> Export CSV</button>
+      </div></div>
+      <p id="capture-status" class="message capture-status" role="status" hidden></p>
+      <div class="capture-cooldown" data-capture-cooldown hidden>
+        <div><span>FedEx cooldown</span><span role="timer" aria-label="Time remaining">0:30</span></div>
+        <span class="cooldown-track" aria-hidden="true"><span class="cooldown-fill"></span></span>
+      </div>
+      <div class="metrics" id="metrics"></div>
+      <div class="card data-card">
+        <div class="filters"><label class="search"><span data-icon="search"></span><input type="search" id="search" aria-label="Search shipments" placeholder="Search prescription or tracking number"></label>
+        <label><select id="filter" aria-label="Filter by status"><option value="">All statuses</option><option>Delivered</option><option>In transit</option><option>Review</option></select></label></div>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Prescription #</th><th scope="col">Tracking number</th><th scope="col">Status</th><th scope="col">Received by FedEx</th><th scope="col">Delivered</th><th scope="col">Calendar days</th><th scope="col">Business days</th><th scope="col">Shipping service</th><th scope="col"><span class="sr-only">Details</span></th></tr></thead><tbody id="rows"></tbody></table></div>
+        <div class="table-footer" id="count"></div>
+      </div>
+    </section>
+    <footer>Transit days use the carrier’s local dates. Business days count weekdays and Saturday deliveries. Holidays follow the weekday rule.</footer>
+  </main>
+  <dialog id="details"><div class="dialog-head"><div><h2>Tracking details</h2><p id="detail-id"></p></div><form id="close-tracking-details" method="dialog"><button class="secondary" aria-label="Close details"><span data-icon="x"></span></button></form></div><form id="manual-entry" hidden>
+    <div class="capture-actions">
+      <button id="capture-history" type="button" class="primary">Capture from FedEx</button>
+      <button type="submit" form="close-tracking-details" class="secondary">Done</button>
+    </div>
+    <p id="manual-message" role="status"></p>
+    <div class="capture-cooldown" data-capture-cooldown hidden>
+        <div><span>FedEx cooldown</span><span role="timer" aria-label="Time remaining">0:30</span></div>
+        <span class="cooldown-track" aria-hidden="true"><span class="cooldown-fill"></span></span>
+      </div>
+    <label for="manual-text">Paste FedEx Travel history</label>
+    <textarea id="manual-text" rows="5" maxlength="50000" required placeholder="Copy the dated scans from FedEx’s Travel history section."></textarea>
+    <button class="secondary" id="manual-import">Import scans</button>
+  </form><div id="detail-body"></div></dialog>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
